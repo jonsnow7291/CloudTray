@@ -114,6 +114,30 @@ def filter_rule(folder):
     return f"- /{escape_pattern(folder)}/**"
 
 
+# editor locks, partial downloads and file manager trash: not worth syncing or listing
+TEMP_RULES = ("- .~lock.*", "- ~$*", "- *.tmp", "- *.part", "- .Trash-*/**")
+
+
+def is_temporary(path):
+    parts = path.split("/")
+    name = parts[-1]
+    return (any(p.startswith(".Trash-") for p in parts) or name.startswith((".~lock.", "~$"))
+            or name.endswith((".tmp", ".part", ".trashinfo")))
+
+
+def add_temp_rules(path):
+    """Add the exclusions to a filters file. Only call it right before a --resync, which the change requires."""
+    try:
+        with open(path) as f:
+            rules = f.read().splitlines()
+    except OSError:
+        rules = []
+    missing = [r for r in TEMP_RULES if r not in rules]
+    if missing:
+        with open(path, "w") as f:
+            f.write("".join(r + "\n" for r in rules + missing))
+
+
 def released_folders(path):
     out = set()
     try:

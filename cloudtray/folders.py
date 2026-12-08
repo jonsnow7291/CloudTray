@@ -9,7 +9,7 @@ import time
 from .config import STATE_DIR
 from .i18n import t
 from .units import _rclone, sync_args
-from .util import filter_rule, sh
+from .util import add_temp_rules, filter_rule, sh
 
 
 class FolderError(Exception):
@@ -21,6 +21,7 @@ def _systemctl(*args):
 
 
 def _resync(d):
+    add_temp_rules(d.filters)
     cmd = [_rclone(), "bisync", d.remote, d.local, "--resync", *sync_args(d), "-v", "--log-file", d.log]
     if subprocess.run(cmd, capture_output=True).returncode != 0:
         raise FolderError(f"bisync --resync failed, see {d.log}")

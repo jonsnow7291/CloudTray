@@ -20,6 +20,7 @@ from . import actions, activity, config, downloads, ipc
 from .config import CACHE_DIR, RCLONE_CACHE, SYSTEMD_DIR
 from .i18n import t
 from .util import (
+    is_temporary,
     ago, clock, epoch, format_event, human_size, inn, last_run, parse_events, read_tail,
     rclone_about, released_folders, sh, sd_show,
 )
@@ -368,7 +369,7 @@ class MountPanel(RemoveMixin, QWidget):
                         size = int(meta.get("Size", 0))
                         have = min(size, sum(int(r.get("Size", 0)) for r in meta.get("Rs") or []))
                         data = os.path.join(base.replace("/vfsMeta/", "/vfs/"), os.path.relpath(p, base))
-                        if not os.path.exists(data):  # freed: rclone may write the metadata again from memory
+                        if is_temporary(os.path.relpath(p, base)) or not os.path.exists(data):  # freed: rclone may write the metadata again from memory
                             continue
                         total += have
                         items.append((mtime, os.path.relpath(p, base), have, size))

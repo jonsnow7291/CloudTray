@@ -5,6 +5,7 @@ import shutil
 import subprocess
 
 from .config import CONFIG_DIR, STATE_DIR, SYSTEMD_DIR
+from .util import add_temp_rules
 
 
 def _rclone():
@@ -120,7 +121,7 @@ def first_sync(d, say=print):
         raise SystemExit(f"{d.name} is a mount drive, nothing to sync")
     os.makedirs(d.local, exist_ok=True)
     os.makedirs(STATE_DIR, exist_ok=True)
-    open(d.filters, "a").close()
+    add_temp_rules(d.filters)
     cmd = [_rclone(), "bisync", d.remote, d.local, "--resync", *sync_args(d), "-v", "--log-file", d.log]
     say(f"{d.name}: initial sync (this can take a while, progress in {d.log})")
     rc = subprocess.run(cmd).returncode

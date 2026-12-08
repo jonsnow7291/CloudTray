@@ -5,7 +5,7 @@ import time
 
 from . import config
 from .i18n import t
-from .util import human_size
+from .util import human_size, is_temporary
 
 KEEP = 100
 MARKS = {"downloaded": "⬇", "uploaded": "⬆", "freed": "☁"}
@@ -24,6 +24,8 @@ def _read(drive):
 
 
 def record(drive, kind, name, size=0):
+    if is_temporary(name):
+        return
     lines = _read(drive)[-(KEEP - 1):]
     lines.append(json.dumps({"time": time.time(), "kind": kind, "name": name, "size": size}))
     os.makedirs(config.STATE_DIR, exist_ok=True)
@@ -37,6 +39,8 @@ def recent(drive, limit=10):
     for line in reversed(_read(drive)):
         try:
             e = json.loads(line)
+            if is_temporary(e.get("name", "")):
+                continue
             when = time.strftime("%d/%m %H:%M", time.localtime(e["time"]))
             text = f"{MARKS[e['kind']]} {t('act_' + e['kind'])}: {e['name']}"
         except (ValueError, KeyError):
