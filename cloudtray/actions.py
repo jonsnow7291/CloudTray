@@ -466,6 +466,39 @@ def open_offline(paths, drives):
     notify("CloudTray", t("o_missing", name=os.path.basename(paths[0])), critical=True)
 
 
+def _ask_destination(folder, mounts):
+    from PyQt6.QtWidgets import QApplication
+
+    from .backupdialog import BackupDialog
+    app = QApplication.instance() or QApplication(["cloudtray"])
+    app.setDesktopFileName("cloudtray")
+    return BackupDialog.ask(folder, mounts)
+
+
+def back_up(paths, drives, assume_yes=False):
+    """From the file manager: back up a new folder, or run the backup of one that has it."""
+    from . import backup
+    folder = os.path.realpath(paths[0])
+    job = next((b for b in backup.load() if b.source == folder), None)
+    if job is None:
+        mounts = [d for d in drives if d.mode == "mount"]
+        if not mounts:
+            notify("CloudTray", t("b_no_cloud"), critical=True)
+            return
+        try:
+            backup.check_source(folder, drives)
+            chosen = (mounts[0], "", None) if assume_yes else _ask_destination(folder, mounts)
+            if chosen is None:
+                return
+            job = backup.add(folder, chosen[0].remote, drives, folder=chosen[1], password=chosen[2])
+        except backup.BackupError as e:
+            notify("CloudTray", str(e), critical=True)
+            return
+    notify("CloudTray", t("b_running", name=job.name))
+    if subprocess.run(["systemctl", "--user", "start", job.unit], capture_output=True).returncode == 0:
+        notify("CloudTray", t("b_done", name=job.name))  # a failure is reported by the backup itself
+
+
 def show(paths, drives):
     drive = None
     for p in paths:
@@ -498,6 +531,8 @@ def run(action, paths, assume_yes=False):
         make_offline(paths, drives, assume_yes)
     elif action == "open-offline":
         open_offline(paths, drives)
+    elif action == "backup":
+        back_up(paths, drives, assume_yes)
     elif action == "show":
         show(paths, drives)
     else:

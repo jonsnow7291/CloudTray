@@ -84,7 +84,8 @@ public:
         QMutexLocker lock(&m_mutex);
         reloadIfNeeded();
         const QStringList result = lookup(url);
-        if (!result.isEmpty()) {
+        // a backed up folder is watched even before its first backup, so the badge shows up when it finishes
+        if (!result.isEmpty() || (url.isLocalFile() && m_backups.contains(url.toLocalFile()))) {
             if (m_shown.size() > 3000) {
                 m_shown.clear();
             }
@@ -99,6 +100,10 @@ private:
     {
         if (url.isLocalFile()) {
             const QString path = url.toLocalFile();
+            const auto backup = m_backups.constFind(path);
+            if (backup != m_backups.constEnd()) {
+                return QFile::exists(backup.value()) ? QStringList{QStringLiteral("cloudtray-backup")} : QStringList{};
+            }
             for (Mount &m : m_mounts) {
                 if (path.startsWith(m.local + QLatin1Char('/'))) {
                     return overlaysFor(m, path.mid(m.local.size() + 1));
@@ -213,11 +218,17 @@ private:
         }
         m_stamp = stamp;
         m_mounts.clear();
+        m_backups.clear();
         QFile f(stateFile());
         if (!f.open(QIODevice::ReadOnly)) {
             return;
         }
-        const QJsonArray arr = QJsonDocument::fromJson(f.readAll()).object().value(QStringLiteral("mounts")).toArray();
+        const QJsonObject state = QJsonDocument::fromJson(f.readAll()).object();
+        const QJsonArray backups = state.value(QStringLiteral("backups")).toArray();
+        for (const QJsonValue &b : backups) {
+            m_backups.insert(b.toObject().value(QStringLiteral("path")).toString(), b.toObject().value(QStringLiteral("done")).toString());
+        }
+        const QJsonArray arr = state.value(QStringLiteral("mounts")).toArray();
         for (const QJsonValue &v : arr) {
             const QJsonObject o = v.toObject();
             Mount m;
@@ -236,6 +247,7 @@ private:
     QMutex m_mutex;
     QHash<QUrl, QStringList> m_shown;
     QList<Mount> m_mounts;
+    QHash<QString, QString> m_backups; // backed up folder -> file that exists once a backup finished
     QDateTime m_stamp;
     qint64 m_checkedAt = 0;
 };

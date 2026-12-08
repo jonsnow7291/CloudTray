@@ -17,6 +17,7 @@ from PyQt6.QtWidgets import (
 )
 
 from .autosplit import AutoSplit
+from .backupview import BackupView
 from . import actions, activity, config, downloads, health, ipc, offline
 from .config import CACHE_DIR, RCLONE_CACHE, SYSTEMD_DIR
 from .i18n import t
@@ -907,6 +908,7 @@ class Window(QWidget):
                 timer.start(60_000)
                 QTimer.singleShot(5000, banner.check)
             self.add_tabs(drives)
+            self.tabs.addTab(BackupView(drives), QIcon.fromTheme("document-save"), t("tab_backups"))
         else:
             msg = QLabel(t("no_drives"))
             msg.setWordWrap(True)

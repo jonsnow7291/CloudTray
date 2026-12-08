@@ -137,6 +137,19 @@ desde donde se puede quitar. Los documentos de Google no se copian. La carpeta l
 `.cloudtray-offline` que no hay que borrar: sin él rclone frena la sincronización cuando todos los archivos cambian. En Dolphin, lo que está disponible sin conexión
 lleva una **flecha morada**.
 
+## Copias de seguridad
+
+Pestaña **Copias**, clic derecho en una carpeta en Dolphin (o `cloudtray backup add ~/carpeta`): copia diaria en un solo sentido a
+`CloudTray/<equipo>/<nombre>/current`. Lo reemplazado o borrado pasa a `versions/<fecha_hora>/` y se conserva
+30 días. En Dolphin, las carpetas con una copia terminada llevan un **escudo naranja**. No se copian `node_modules`, entornos de Python, cachés ni temporales.
+
+### Copias cifradas
+
+Marca **Cifrar antes de subir** al crear la copia: contenido y nombres suben ilegibles (`rclone crypt`). **Sin la
+contraseña no hay forma de recuperarlos.** En el panel, **Abrir copia** pide una carpeta y recupera ahí los archivos
+(`cloudtray backup restore <nombre> --to <carpeta>`). En otro equipo, usa **Recuperar una copia cifrada…** en la pestaña
+**Copias**: eliges la carpeta en la nube y escribes la contraseña.
+
 ## Quitar una nube
 
 Desde el panel: abre la pestaña de la nube y usa **Quitar esta nube…**. O desde una terminal:

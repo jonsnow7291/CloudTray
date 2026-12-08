@@ -62,7 +62,9 @@ def write_overlay_map(drives):
     syncs = [{"local": d.local} for d in drives if d.mode == "sync"]
     os.makedirs(os.path.dirname(OVERLAY_FILE), exist_ok=True)
     with open(OVERLAY_FILE, "w") as f:
-        json.dump({"mounts": mounts, "syncs": syncs}, f)
+        from . import backup
+        backups = [{"path": b.source, "done": b.done_flag} for b in backup.load()]
+        json.dump({"mounts": mounts, "syncs": syncs, "backups": backups}, f)
 
 
 def install_emblems():

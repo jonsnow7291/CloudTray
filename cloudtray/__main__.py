@@ -12,6 +12,42 @@ def _find(drives, ident):
     raise SystemExit(f"unknown drive {ident!r}; configured: {names}")
 
 
+def _backup(args):
+    from . import actions, backup
+    drives = config.load()
+    try:
+        if args.action == "list":
+            for b in backup.load():
+                print(f"{b.id}\t{b.source}\t{b.destination}")
+        elif not args.target:
+            raise backup.BackupError("missing folder or backup name")
+        elif args.action == "add":
+            remote = args.remote or next((d.remote for d in drives if d.mode == "mount"), None)
+            if not remote:
+                raise backup.BackupError("say which cloud with --remote")
+            print(backup.add(args.target, remote, drives).id)
+        elif args.action == "restore":
+            b = backup.find(args.target)
+            if not args.to:
+                raise backup.BackupError("say where with --to")
+            flags = next((d.rclone_flags for d in drives if d.remote == b.remote), [])
+            backup.restore(b, args.to, flags)
+        elif args.action == "run":
+            b = backup.find(args.target)
+            flags = next((d.rclone_flags for d in drives if d.remote == b.remote), [])
+            try:
+                backup.run(b, flags)
+            except backup.BackupError as e:
+                actions.notify("CloudTray", str(e), critical=True)
+                raise
+        else:
+            backup.remove(backup.find(args.target))
+    except backup.BackupError as e:
+        print(e)
+        return 1
+    return 0
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="cloudtray", description="Tray panel for rclone mounts and syncs")
     ap.add_argument("--version", action="version", version=__version__)
@@ -25,8 +61,13 @@ def main(argv=None):
     fo.add_argument("drive")
     fo.add_argument("action", choices=["keep", "release"])
     fo.add_argument("name")
+    bk = sub.add_parser("backup", help="one-way backups with versions: add, run, list, remove")
+    bk.add_argument("action", choices=["add", "run", "list", "remove", "restore"])
+    bk.add_argument("target", nargs="?", help="folder to add, or backup name")
+    bk.add_argument("--to", help="folder to restore into")
+    bk.add_argument("--remote", help="cloud to back up to, e.g. gdrive: (default: the first mounted one)")
     ac = sub.add_parser("action", help="file manager action on one or more paths")
-    ac.add_argument("action", choices=["free", "download", "convert", "replace", "link", "share", "offline", "open-offline", "web", "show"])
+    ac.add_argument("action", choices=["free", "download", "convert", "replace", "link", "share", "offline", "open-offline", "web", "backup", "show"])
     ac.add_argument("paths", nargs="+")
     ac.add_argument("--yes", action="store_true", help="do not ask for confirmation")
     rm = sub.add_parser("remove", help="stop managing a cloud (files in the cloud are never deleted)")
@@ -38,6 +79,8 @@ def main(argv=None):
     sub.add_parser("uninstall-integration", help="remove the Dolphin / KDE submenu")
     args = ap.parse_args(argv)
 
+    if args.cmd == "backup":
+        return _backup(args)
     if args.cmd == "action":
         from . import actions
         actions.run(args.action, args.paths, assume_yes=args.yes)

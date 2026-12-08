@@ -92,6 +92,12 @@ A mount drive's local folder must be empty before mounting.
 
 Units are generated from this file; after editing it run `cloudtray install-units` again.
 
+## Backups
+
+The **Backups** tab, a right click on a folder in Dolphin (or `cloudtray backup add ~/folder`) copies a folder one way, daily, to
+`CloudTray/<computer>/<name>/current`. Replaced or deleted files move to `versions/<date_time>/` and are kept
+30 days. In Dolphin, folders with a finished backup show an **orange shield**. `node_modules`, Python environments, caches and temporary files are skipped.
+
 ## Cloud-only folders
 
 For a sync drive, deleting a file in the local folder also deletes it in the cloud. To free space *without* deleting
@@ -144,6 +150,12 @@ Native Google documents (Docs, Sheets, Slides) show up in a mount as 0-byte file
 Dolphin plugin, **Convert to an editable copy** creates a real Office file next to them; the original is unchanged and
 the two are independent from then on. **Convert and replace** keeps a single file: the original goes to the Drive
 trash, and its link, sharing, comments and history do not carry over.
+
+## Encrypted backups
+
+Tick **Encrypt before uploading** when creating a backup: contents and names are uploaded scrambled (`rclone crypt`).
+**Without the password they cannot be recovered.** In the panel, **Open copy** asks for a folder and recovers the files
+there (`cloudtray backup restore <name> --to <folder>`). On another computer, use **Recover an encrypted backup…**.
 
 ## Limitations
 

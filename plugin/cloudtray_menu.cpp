@@ -35,6 +35,14 @@ public:
         }
         const QJsonObject state = QJsonDocument::fromJson(f.readAll()).object();
 
+        // A single local folder outside the clouds can be backed up.
+        if (props.urlList().size() == 1 && props.urlList().first().isLocalFile()) {
+            const QString folder = QDir::cleanPath(props.urlList().first().toLocalFile());
+            if (canBackUp(folder, state)) {
+                return backupMenu(folder, state, parentWidget);
+            }
+        }
+
         QStringList paths;
         bool allMount = true; // free / download apply to any item of a mount
         bool allGdocs = true; // Google documents appear in a mount as empty Office files
@@ -142,6 +150,46 @@ public:
     }
 
 private:
+    static bool canBackUp(const QString &folder, const QJsonObject &state)
+    {
+        if (!QFileInfo(folder).isDir() || !folder.startsWith(QDir::homePath() + QLatin1Char('/'))) {
+            return false;
+        }
+        for (const char *key : {"mounts", "syncs"}) {
+            const QJsonArray drives = state.value(QLatin1String(key)).toArray();
+            for (const QJsonValue &v : drives) {
+                const QString local = QDir::cleanPath(v.toObject().value(QStringLiteral("local")).toString());
+                for (const QString &cloud : {local, local + QStringLiteral("-offline")}) {
+                    // neither inside a cloud folder nor containing one
+                    if (folder == cloud || folder.startsWith(cloud + QLatin1Char('/')) || cloud.startsWith(folder + QLatin1Char('/'))) {
+                        return false;
+                    }
+                }
+            }
+        }
+        return true;
+    }
+
+    QList<QAction *> backupMenu(const QString &folder, const QJsonObject &state, QWidget *parentWidget)
+    {
+        bool done = false;
+        const QJsonArray backups = state.value(QStringLiteral("backups")).toArray();
+        for (const QJsonValue &b : backups) {
+            done = done || b.toObject().value(QStringLiteral("path")).toString() == folder;
+        }
+        const bool es = QLocale().language() == QLocale::Spanish;
+        auto *menu = new QMenu(QStringLiteral("CloudTray"), parentWidget);
+        menu->setIcon(QIcon::fromTheme(QStringLiteral("cloudtray")));
+        const QString text = done ? (es ? QStringLiteral("Sincronizar copia ahora") : QStringLiteral("Back up now"))
+                                  : (es ? QStringLiteral("Hacer copia de seguridad…") : QStringLiteral("Make a backup…"));
+        QAction *a = menu->addAction(QIcon::fromTheme(done ? QStringLiteral("view-refresh") : QStringLiteral("document-save")), text);
+        connect(a, &QAction::triggered, this, [folder] {
+            QProcess::startDetached(QDir::homePath() + QStringLiteral("/.local/bin/cloudtray"),
+                                    {QStringLiteral("action"), QStringLiteral("backup"), folder});
+        });
+        return {menu->menuAction()};
+    }
+
     static bool isGoogle(const QString &root, const QJsonArray &mounts)
     {
         for (const QJsonValue &v : mounts) {
