@@ -23,7 +23,7 @@ PROVIDERS = [
          note="(includes Gmail and Photos)", fields=[("client_id", "w_f_client_id", False),
                                                       ("client_secret", "w_f_client_secret", True)],
          fixed={"scope": "drive"}, help="w_google_help",
-         links=[("w_open_guide", "https://rclone.org/drive/#making-your-own-client-id"),
+         links=[("w_open_guide", "https://jonsnow7291.github.io/CloudTray/nubes.html#google"),
                 ("w_open_console", "https://console.cloud.google.com")]),
     dict(key="proton", label="Proton Drive", rtype="protondrive", mode="sync", web="https://drive.proton.me",
          note="", fields=[("username", "w_f_username", False), ("password", "w_f_password", True),

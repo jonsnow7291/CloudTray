@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Conectar tus nubes | CloudTray</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cg fill='%233d8bfd'%3E%3Ccircle cx='20' cy='40' r='9'/%3E%3Ccircle cx='32' cy='30' r='14'/%3E%3Ccircle cx='46' cy='38' r='10'/%3E%3Crect x='20' y='38' width='26' height='11'/%3E%3C/g%3E%3C/svg%3E">
+<style>
+:root{--blue:#3d8bfd;--blue-deep:#1b5fd0;--sky:#eef5ff;--paper:#fff;--ink:#10223d;--soft:#4d5d76;--line:#d5e2f5;--done:#2ecc71;--warn:#e67e22}
+@media (prefers-color-scheme:dark){:root{--sky:#0d1829;--paper:#14233b;--ink:#eaf2ff;--soft:#a9bad4;--line:#27405f;--blue-deep:#7fb2ff}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--sky);color:var(--ink);font:17px/1.6 "Noto Sans",system-ui,sans-serif}
+a{color:var(--blue-deep)}
+:focus-visible{outline:3px solid var(--blue);outline-offset:3px}
+.wrap{max-width:760px;margin:0 auto;padding:0 22px 60px}
+header{display:flex;align-items:center;gap:10px;padding:18px 0;font-weight:700}
+header a.home{margin-left:auto;font-weight:400}
+header svg{width:32px;height:32px}
+h1{font-size:clamp(1.9rem,5vw,2.7rem);line-height:1.15;margin:18px 0 6px;letter-spacing:-.015em}
+h2{font-size:1.25rem;margin:34px 0 6px}
+p{margin:.5em 0}
+.soft{color:var(--soft)}
+button{font:inherit;color:inherit;cursor:pointer}
+.clouds{display:flex;flex-wrap:wrap;gap:10px;margin:24px 0}
+.clouds button{background:var(--paper);border:2px solid var(--line);border-radius:12px;padding:10px 18px;font-weight:700}
+.clouds button[aria-selected="true"]{border-color:var(--blue);background:var(--blue);color:#fff}
+.progress{height:8px;background:var(--line);border-radius:99px;overflow:hidden}
+.progress i{display:block;height:100%;width:0;background:var(--done);transition:width .25s}
+.count{font-size:.9rem;color:var(--soft);margin:6px 0 18px}
+ol{list-style:none;margin:0;padding:0}
+li.step{background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:14px 18px;margin-bottom:12px}
+li.step>label{display:flex;gap:12px;align-items:flex-start;font-weight:700;cursor:pointer}
+li.step input{width:22px;height:22px;margin-top:2px;accent-color:var(--done);flex:none}
+li.step>div{margin-left:34px}
+li.step.done{opacity:.55}
+li.step.done>div{display:none}
+.copy{display:inline-flex;align-items:center;gap:8px;background:var(--sky);border:1px dashed var(--blue);border-radius:8px;padding:2px 10px;font-family:ui-monospace,monospace;font-size:.9rem}
+.note{border-left:4px solid var(--warn);padding:2px 0 2px 14px;margin:14px 0}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <svg viewBox="0 0 64 64" aria-hidden="true"><g fill="#3d8bfd"><circle cx="20" cy="40" r="9"/><circle cx="32" cy="30" r="14"/><circle cx="46" cy="38" r="10"/><rect x="20" y="38" width="26" height="11"/></g></svg>
+  CloudTray <a class="home" href="./">Volver al inicio</a>
+</header>
+
+<h1>Conectar tus nubes</h1>
+<p class="soft">Todo se hace desde el panel, sin terminal. Elige tu nube y marca cada paso al terminarlo.</p>
+
+<div class="clouds" role="tablist">
+  <button role="tab" data-c="google">Google Drive</button>
+  <button role="tab" data-c="onedrive">OneDrive</button>
+  <button role="tab" data-c="dropbox">Dropbox</button>
+  <button role="tab" data-c="proton">Proton Drive</button>
+</div>
+
+<div class="progress"><i id="bar"></i></div>
+<p class="count" id="count" aria-live="polite"></p>
+
+<!-- Google -->
+<section data-p="google">
+  <p>Google pide que cada persona cree su propia “llave” (Client ID). Es gratis, se hace una sola vez y toma unos 10 minutos.</p>
+  <ol>
+    <li class="step"><label><input type="checkbox">Crea un proyecto</label><div>
+      <p>Abre <a href="https://console.cloud.google.com/projectcreate" target="_blank" rel="noopener">Google Cloud: crear proyecto</a>, escribe un nombre como <span class="copy">rclone-personal</span> y pulsa <b>Create</b>.</p></div></li>
+    <li class="step"><label><input type="checkbox">Activa la API de Drive</label><div>
+      <p>Abre <a href="https://console.cloud.google.com/apis/library/drive.googleapis.com" target="_blank" rel="noopener">Google Drive API</a> y pulsa <b>Enable</b>.</p></div></li>
+    <li class="step"><label><input type="checkbox">Configura la pantalla de permiso</label><div>
+      <p>Abre <a href="https://console.cloud.google.com/auth/overview" target="_blank" rel="noopener">Google Auth Platform</a> y pulsa <b>Get started</b>. Pon un nombre, tu correo y elige <b>External</b>.</p>
+      <p>Después, en <b>Audience → Test users</b>, agrega tu propio correo.</p></div></li>
+    <li class="step"><label><input type="checkbox">Crea la llave</label><div>
+      <p>En <a href="https://console.cloud.google.com/auth/clients" target="_blank" rel="noopener">Clients</a>: <b>Create client</b>, tipo <b>Desktop app</b>. Copia el <b>Client ID</b> y el <b>Client secret</b> y deja esa pestaña abierta.</p></div></li>
+    <li class="step"><label><input type="checkbox">Conéctala en CloudTray</label><div>
+      <p><b>Agregar nube… → Google Drive</b>, pega los dos valores y pulsa <b>Conectar</b>.</p>
+      <p>En el navegador verás “Google no ha verificado esta app”. Es normal porque la app es tuya: <b>Configuración avanzada → Ir a rclone-personal</b>.</p></div></li>
+    <li class="step"><label><input type="checkbox">Elige “Bajo demanda” y termina</label><div>
+      <p>Los archivos aparecen en la carpeta y se descargan al abrirlos.</p></div></li>
+  </ol>
+  <div class="note">
+    <p><b>Mientras la app esté en “Testing”, Google cierra la sesión cada 7 días.</b> CloudTray te avisará y bastará con pulsar <b>Reconectar</b>.</p>
+    <p>Para que no venza, pulsa <b>Publish app</b> en <b>Audience</b>. Google exige antes una página de inicio y una de privacidad tuyas; sirven dos páginas sencillas en GitHub Pages.</p>
+  </div>
+</section>
+
+<!-- OneDrive -->
+<section data-p="onedrive" hidden>
+  <ol>
+    <li class="step"><label><input type="checkbox">Abre el asistente</label><div><p><b>Agregar nube… → OneDrive → Conectar</b>.</p></div></li>
+    <li class="step"><label><input type="checkbox">Inicia sesión en el navegador</label><div><p>Entra con tu cuenta de Microsoft y acepta los permisos.</p></div></li>
+    <li class="step"><label><input type="checkbox">Si pregunta por la unidad, elige “OneDrive (personal)”</label><div><p>Si es una cuenta de trabajo o estudio, elige la unidad de tus documentos.</p></div></li>
+    <li class="step"><label><input type="checkbox">Elige “Bajo demanda” y termina</label><div><p>Así no descarga todo de golpe.</p></div></li>
+  </ol>
+  <div class="note"><p>El <b>Almacén personal</b> de OneDrive está protegido por Microsoft y no se puede abrir desde aquí.</p></div>
+</section>
+
+<!-- Dropbox -->
+<section data-p="dropbox" hidden>
+  <ol>
+    <li class="step"><label><input type="checkbox">Abre el asistente</label><div><p><b>Agregar nube… → Dropbox → Conectar</b>.</p></div></li>
+    <li class="step"><label><input type="checkbox">Inicia sesión en el navegador</label><div><p>Entra con tu cuenta y acepta los permisos.</p></div></li>
+    <li class="step"><label><input type="checkbox">Elige cómo usarla y termina</label><div><p><b>Bajo demanda</b> para nubes grandes.</p></div></li>
+  </ol>
+  <div class="note"><p>Dropbox todavía no se ha probado con CloudTray.</p></div>
+</section>
+
+<!-- Proton -->
+<section data-p="proton" hidden>
+  <ol>
+    <li class="step"><label><input type="checkbox">Entra primero en la web de Proton Drive</label><div><p>Si tu cuenta es nueva, abre <a href="https://drive.proton.me" target="_blank" rel="noopener">drive.proton.me</a> una vez para que se creen tus llaves.</p></div></li>
+    <li class="step"><label><input type="checkbox">Escribe tus datos en el asistente</label><div><p><b>Agregar nube… → Proton Drive</b>: correo, contraseña y, si lo usas, el código de dos pasos. Pulsa <b>Conectar</b>.</p></div></li>
+    <li class="step"><label><input type="checkbox">Elige “Sincronización en dos sentidos” y termina</label><div><p>La primera descarga puede tardar.</p></div></li>
+  </ol>
+  <div class="note"><p>rclone usa una conexión con Proton que no es oficial y puede fallar si Proton cambia su servicio. En una sincronización, <b>borrar en tu PC también borra en la nube</b>.</p></div>
+</section>
+
+<h2>Si algo falla</h2>
+<p><b>“Acceso bloqueado” en Google:</b> falta tu correo en <b>Test users</b>.</p>
+<p><b>“Address already in use”:</b> quedó otro inicio de sesión abierto. Cierra el asistente y vuelve a intentarlo.</p>
+<p><b>La carpeta no se monta:</b> abre el panel; si pide iniciar sesión otra vez, pulsa <b>Reconectar</b>.</p>
+</div>
+
+<script>
+// progress is remembered only in this browser
+const KEY = "cloudtray-steps";
+let saved = {};
+try { saved = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { saved = {}; }
+const sections = [...document.querySelectorAll("section[data-p]")];
+const tabs = [...document.querySelectorAll("[data-c]")];
+let current = "google";
+
+function refresh() {
+  const boxes = [...document.querySelector(`[data-p="${current}"]`).querySelectorAll("input")];
+  const done = boxes.filter(b => b.checked).length;
+  document.getElementById("bar").style.width = (100 * done / boxes.length) + "%";
+  document.getElementById("count").textContent = done === boxes.length ? "Listo, tu nube está conectada." : `${done} de ${boxes.length} pasos`;
+}
+function show(name) {
+  current = sections.some(s => s.dataset.p === name) ? name : "google";
+  for (const s of sections) s.hidden = s.dataset.p !== current;
+  for (const t of tabs) t.setAttribute("aria-selected", t.dataset.c === current);
+  refresh();
+}
+for (const s of sections) {
+  s.querySelectorAll("input").forEach((box, i) => {
+    const id = `${s.dataset.p}-${i}`;
+    box.checked = !!saved[id];
+    box.closest("li").classList.toggle("done", box.checked);
+    box.onchange = () => {
+      saved[id] = box.checked;
+      try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch {}
+      box.closest("li").classList.toggle("done", box.checked);
+      refresh();
+    };
+  });
+}
+for (const t of tabs) t.onclick = () => { history.replaceState(null, "", "#" + t.dataset.c); show(t.dataset.c); };
+addEventListener("hashchange", () => show(location.hash.slice(1)));
+show(location.hash.slice(1));
+</script>
+</body>
+</html>
