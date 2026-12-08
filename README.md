@@ -23,6 +23,8 @@ Written for Google Drive and Proton Drive, but any rclone remote that supports m
   for transfers that last more than a couple of seconds, a desktop notification with a progress bar. The data comes from
   rclone's remote-control API, which each mount exposes on a unix socket inside your runtime directory.
 - Safety: sync runs abort if more than a configurable percentage of files would be deleted at once.
+- Warns when you need to **sign in again** (with a reconnect button) or when a drive has not worked for a while, and
+  repeats the warning every 4 hours while it lasts.
 - Desktop notifications for failures, conflicts and aborted mass deletes.
 - Everything runs as `systemd --user` units; closing the tray icon does not stop syncing.
 - English and Spanish (follows your locale).

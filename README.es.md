@@ -23,6 +23,8 @@ Pensado para Google Drive y Proton Drive, pero debería servir cualquier remoto 
   tiempo restante) y, para las que duran más de un par de segundos, una notificación con barra de progreso. Los datos
   salen de la API de control remoto de rclone, que cada montaje expone en un socket unix dentro de tu carpeta de ejecución.
 - Seguridad: la sincronización se detiene si se fueran a borrar de golpe más de un porcentaje configurable de archivos.
+- Avisa si hay que **volver a iniciar sesión** (con un botón para reconectar) o si una nube lleva tiempo sin funcionar,
+  y lo repite cada 4 horas mientras siga así.
 - Notificaciones de escritorio para fallos, conflictos y borrados masivos detenidos.
 - Todo corre como unidades `systemd --user`: cerrar el icono no detiene la sincronización.
 - Inglés y español (según tu idioma del sistema).

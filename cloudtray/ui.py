@@ -16,7 +16,7 @@ from PyQt6.QtWidgets import (
     QMessageBox, QProgressBar, QPushButton, QSystemTrayIcon, QTabWidget, QVBoxLayout, QWidget,
 )
 
-from . import actions, activity, config, downloads, ipc
+from . import actions, activity, config, downloads, health, ipc
 from .config import CACHE_DIR, RCLONE_CACHE, SYSTEMD_DIR
 from .i18n import t
 from .util import (
@@ -761,6 +761,64 @@ class SyncPanel(RemoveMixin, QWidget):
         self.refresh()
 
 
+class ProblemBanner(QWidget):
+    """Red box on top of a panel while a drive needs attention, with a button to log in again."""
+
+    def __init__(self, panel):
+        super().__init__()
+        self.panel, self.d, self.process = panel, panel.d, None
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(0, 0, 0, 0)
+        self.text = QLabel()
+        self.text.setWordWrap(True)
+        self.text.setStyleSheet("background: #b3261e; color: white; padding: 8px; border-radius: 6px")
+        self.button = QPushButton(t("reconnect"))
+        self.button.clicked.connect(self.reconnect)
+        lay.addWidget(self.text)
+        lay.addWidget(self.button)
+        self.hide()
+
+    def check(self):
+        try:
+            problem, notify, last_ok = health.check(self.d)
+        except Exception as e:
+            print("health error:", e, file=sys.stderr, flush=True)
+            return
+        self.panel.problem = problem
+        if problem:
+            key = "p_auth" if problem == "auth" else "p_stalled"
+            message = t(key, name=self.d.name, since=ago(int(last_ok)))
+            fixable = problem == "auth" and health.can_reconnect(self.d)
+            if problem == "auth" and not fixable:
+                message += " " + t("p_manual", remote=self.d.remote)
+            self.text.setText(message)
+            self.button.setVisible(fixable)
+            if notify:
+                actions.notify(self.d.name, message, critical=True)
+        self.setVisible(bool(problem))
+        self.panel.changed.emit()
+
+    def reconnect(self):
+        self.button.setEnabled(False)
+        self.text.setText(t("p_browser"))
+        self.process = p = QProcess(self)
+
+        def done(code, _status):
+            self.button.setEnabled(True)
+            if code == 0:
+                unit = self.d.mount_unit if self.d.mode == "mount" else self.d.sync_unit
+                sh("systemctl", "--user", "reset-failed", unit)
+                QProcess.startDetached("systemctl", ["--user", "restart", "--no-block", unit])
+                self.text.setText(t("p_reconnected"))
+                QTimer.singleShot(8000, self.check)
+            else:
+                self.text.setText(t("p_reconnect_failed", remote=self.d.remote))
+
+        p.finished.connect(done)
+        p.start("rclone", ["config", "reconnect", self.d.remote, "--auto-confirm"])
+        QTimer.singleShot(300_000, p.kill)  # the browser login was abandoned
+
+
 # --------------------------------------------------------------------- window
 class Window(QWidget):
     def __init__(self, drives, tray, on_added=None):
@@ -777,8 +835,15 @@ class Window(QWidget):
             lay.addWidget(self.tabs)
             for d in drives:
                 panel = (MountPanel if d.mode == "mount" else SyncPanel)(d, tray)
+                panel.problem = None
                 panel.changed.connect(self.update_tray)
                 self.panels.append(panel)
+                banner = ProblemBanner(panel)
+                panel.layout().insertWidget(1, banner)
+                timer = QTimer(banner)
+                timer.timeout.connect(banner.check)
+                timer.start(60_000)
+                QTimer.singleShot(5000, banner.check)
                 self.tabs.addTab(panel, QIcon(badge(d.name, 18)), d.name)
         else:
             msg = QLabel(t("no_drives"))
@@ -808,7 +873,9 @@ class Window(QWidget):
 
     def update_tray(self):
         states = [p.state for p in self.panels]
-        if "active" in states:
+        if any(p.problem for p in self.panels):
+            self.tray.setIcon(QIcon.fromTheme("dialog-error", asset_icon("cloudtray-symbolic.svg")))
+        elif "active" in states:
             self.tray.setIcon(QIcon.fromTheme("emblem-synchronizing", asset_icon("cloudtray-symbolic.svg")))
         elif "error" in states:
             self.tray.setIcon(QIcon.fromTheme("dialog-warning", asset_icon("cloudtray-symbolic.svg")))
@@ -816,7 +883,7 @@ class Window(QWidget):
             self.tray.setIcon(QIcon.fromTheme("media-playback-pause", asset_icon("cloudtray-symbolic.svg")))
         else:
             self.tray.setIcon(asset_icon("cloudtray-symbolic.svg"))
-        self.tray.setToolTip("\n".join(f"{p.d.name}: {p.summary()}" for p in self.panels) or "CloudTray")
+        self.tray.setToolTip("\n".join(f"{p.d.name}: {t('tip_attention') if p.problem else p.summary()}" for p in self.panels) or "CloudTray")
 
     def closeEvent(self, ev):
         ev.ignore()

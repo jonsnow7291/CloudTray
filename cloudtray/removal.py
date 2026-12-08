@@ -54,7 +54,7 @@ def remove(d, delete_local=False, delete_remote=False, say=print):
     integration.write_overlay_map(config.load())
 
     for path in (d.filters, d.filters + ".md5", d.log, f"{STATE_DIR}/{d.id}.activity",
-                 f"{STATE_DIR}/{d.id}.account",
+                 f"{STATE_DIR}/{d.id}.account", f"{STATE_DIR}/{d.id}.health",
                  f"{STATE_DIR}/{d.id}.foreign.json", f"{CACHE_DIR}/{d.id}-sizes.json"):
         if os.path.exists(path):
             os.remove(path)
