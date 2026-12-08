@@ -154,6 +154,14 @@ PEEK_BYTES = 256 * 1024  # same limit as the Dolphin plugin
 
 
 class RemoveMixin:
+    HIDDEN_EVERY = 6  # while the window is closed and idle, look every 6th tick (30 s) instead of every 5 s
+    _ticks = 0
+
+    def tick(self):
+        self._ticks += 1
+        if self.window().isVisible() or self.state == "active" or self._ticks % self.HIDDEN_EVERY == 0:
+            self.refresh()
+
     """Adds a "Remove this cloud…" button to a panel."""
 
     def remove_row(self):
@@ -309,7 +317,7 @@ class MountPanel(RemoveMixin, QWidget):
         self.clear_done.connect(self.on_clear_done)
         self.monitor = TransferMonitor(d, self)
         self.monitor.updated.connect(self.on_transfers)
-        for period, fn in ((5000, self.refresh), (60_000, self.scan_cache), (300_000, self.scan_account),
+        for period, fn in ((5000, self.tick), (60_000, self.scan_cache), (300_000, self.scan_account),
                            (600_000, self.scan_owners)):
             timer = QTimer(self)
             timer.timeout.connect(fn)
@@ -548,7 +556,7 @@ class SyncPanel(RemoveMixin, QWidget):
         self.local_done.connect(self.on_local)
         self.account_done.connect(self.on_account)
         self.folders_done.connect(self.on_folders)
-        for period, fn in ((5000, self.refresh), (60_000, self.scan_local),
+        for period, fn in ((5000, self.tick), (60_000, self.scan_local),
                            (300_000, self.scan_account), (3_600_000, self.load_folders)):
             timer = QTimer(self)
             timer.timeout.connect(fn)

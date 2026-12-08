@@ -98,10 +98,13 @@ class OfflineView(QWidget):
         self.tree.currentItemChanged.connect(self.select)
         self.tree.itemDoubleClicked.connect(self.open_item)
         timer = QTimer(self)
-        timer.timeout.connect(self.refresh)
+        timer.timeout.connect(lambda: self.isVisible() and self.refresh())  # sizing folders reads the disk
         timer.start(5000)
         if self.roots:
             self.tree.setCurrentItem(self.roots[0])
+
+    def showEvent(self, event):
+        super().showEvent(event)
         self.refresh()
 
     def menu(self, point):

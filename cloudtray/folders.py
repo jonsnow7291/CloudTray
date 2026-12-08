@@ -44,8 +44,8 @@ def run(d, action, folder, say=print):
     lock = open(f"{STATE_DIR}/folders.lock", "w")
     try:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    except OSError:
-        raise FolderError(t("f_busy"))
+    except OSError as e:
+        raise FolderError(t("f_busy")) from e
 
     was_active = _systemctl("is-active", d.timer_unit).stdout.strip() == "active"
     _systemctl("stop", d.timer_unit)

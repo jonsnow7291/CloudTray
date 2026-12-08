@@ -42,6 +42,8 @@ def transfers(drive):
     stats = rc_call(drive.rc_socket, "core/stats")
     if not stats:
         return []
+    if not stats.get("transferring"):
+        return []  # idle: one request a second is enough
     queue = (rc_call(drive.rc_socket, "vfs/queue") or {}).get("queue") or []
     uploading = {item.get("name") for item in queue}
     rows = []

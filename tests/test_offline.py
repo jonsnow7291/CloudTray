@@ -115,3 +115,6 @@ class OfflineTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 config.append_drive(dict(entry, name="B", remote="b:"), path)
 
+    def test_line_breaks_in_folder_names_never_reach_a_unit(self):
+        with self.assertRaises(ValueError):
+            config.Drive(**offline.entry_for(self.mount, ["a\nExecStartPost=/bin/touch /tmp/pwned"]))

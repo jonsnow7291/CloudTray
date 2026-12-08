@@ -67,6 +67,10 @@ class Drive:
     rclone_flags: list = field(default_factory=list)
 
     def __post_init__(self):
+        # these end up in systemd units, where a line break would add commands; cloud folder names may contain one
+        for value in (self.name, self.remote, self.local, *map(str, self.rclone_flags)):
+            if any(ord(c) < 32 or ord(c) == 127 for c in value):
+                raise ValueError(f"control characters are not allowed: {value!r}")
         if ":" not in self.remote:
             self.remote += ":"
         if self.mode not in ("mount", "sync"):

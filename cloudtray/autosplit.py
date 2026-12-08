@@ -76,7 +76,7 @@ class AutoSplit(QObject):
             self.inside.clear()
             return
         for window in self.bus.windows():
-            for mount, copy, folder in pairs:
+            for mount, copy, _folder in pairs:
                 inside = self.bus.call(window, "isUrlOpen", mount)
                 if inside is None:
                     continue
