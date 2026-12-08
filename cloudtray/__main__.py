@@ -73,6 +73,8 @@ def main(argv=None):
     rm = sub.add_parser("remove", help="stop managing a cloud (files in the cloud are never deleted)")
     rm.add_argument("drive")
     rm.add_argument("--delete-local", action="store_true", help="also delete the local copy / mount folder")
+    rm.add_argument("--complete", action="store_true",
+                    help="also its offline copies, backups, local folders and login (files in the cloud are kept)")
     rm.add_argument("--delete-remote", action="store_true", help="also delete the rclone remote (the login)")
     rm.add_argument("--yes", action="store_true", help="do not ask for confirmation")
     sub.add_parser("install-integration", help="add the CloudTray submenu to Dolphin / KDE")
@@ -90,7 +92,10 @@ def main(argv=None):
         if not args.yes and input(f"Remove {d.name} from CloudTray? Files in the cloud are kept. [y/N] ").lower() != "y":
             return 1
         try:
-            removal.remove(d, args.delete_local, args.delete_remote, say=lambda m: print(m, flush=True))
+            if args.complete:
+                removal.remove_completely(d)
+            else:
+                removal.remove(d, args.delete_local, args.delete_remote, say=lambda m: print(m, flush=True))
         except removal.RemovalError as e:
             print(str(e), flush=True)
             return 1

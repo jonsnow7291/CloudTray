@@ -30,6 +30,40 @@ def safe_to_delete(path):
     return real not in ("/", os.path.realpath(HOME)) and len(real.strip("/").split("/")) >= 2
 
 
+def dependents(d):
+    """What exists only because of this cloud: its offline copies and the backups sent to it."""
+    from . import backup, offline
+    drives = config.load()
+    mine = next((o for o in drives if o.id == d.id), d)
+    copies = [c for c in drives if offline.parent_of(c, drives) is mine]
+    backups = [b for b in backup.load() if d.mode == "mount" and b.remote == d.base_remote]
+    return copies, backups
+
+
+def remove_completely(d, say=print):
+    """Remove a cloud with everything CloudTray made for it, including the login. Cloud files stay."""
+    from . import backup
+    copies, backups = dependents(d)
+    # upload first, so that a failure stops everything before anything is deleted
+    for drive in [*copies, d]:
+        if drive.mode == "sync" and os.path.isdir(drive.local):
+            say(t("r_uploading"))
+            if _systemctl("start", drive.sync_unit).returncode != 0:
+                raise RemovalError(t("r_upload_failed"))
+    for b in backups:
+        backup.remove(b)
+        if b.encrypted:
+            backup.forget_password(b)
+    for copy in copies:
+        remove(copy, delete_local=True, say=say)
+    remove(d, delete_local=True, delete_remote=True, say=say)
+    if d.mode == "mount":
+        try:
+            os.rmdir(d.local + "-offline")  # only if empty
+        except OSError:
+            pass
+
+
 def remove(d, delete_local=False, delete_remote=False, say=print):
     # Make sure nothing is lost before the local copy goes away.
     if delete_local and d.mode == "sync" and os.path.isdir(d.local):
@@ -71,7 +105,13 @@ def remove(d, delete_local=False, delete_remote=False, say=print):
         os.remove(path)
 
     if os.path.isdir(d.local) and not os.path.ismount(d.local):
-        if delete_local:
+        if delete_local and d.mode == "mount":
+            # never delete recursively here: if the folder still showed the cloud, that would erase it
+            try:
+                os.rmdir(d.local)
+            except OSError:
+                pass
+        elif delete_local:
             if not safe_to_delete(d.local):
                 raise RemovalError(f"refusing to delete {d.local}")
             say(t("r_deleting_local"))

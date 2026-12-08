@@ -106,8 +106,25 @@ class RemoveDialog(QDialog):
         self.local.setVisible(d.mode == "sync")
         self.local_hint.setVisible(d.mode == "sync")
         self.remote = QCheckBox(t("r_disconnect"))
-        for widget in (self.local, self.local_hint, self.remote, self.hint(t("r_disconnect_hint"))):
+        remote_hint = self.hint(t("r_disconnect_hint"))
+        for widget in (self.local, self.local_hint, self.remote, remote_hint):
             lay.addWidget(widget)
+        copy = d.mode == "sync" and d.remote.endswith("/")
+        self.remote.setVisible(not copy)  # an offline copy shares the login of its cloud
+        remote_hint.setVisible(not copy)
+        self.complete = QCheckBox(t("r_complete"))
+        self.complete.setVisible(not copy)
+        complete_hint = self.hint(t("r_complete_hint"))
+        complete_hint.setVisible(not copy)
+        lay.addWidget(self.complete)
+        lay.addWidget(complete_hint)
+
+        def toggled(on):
+            for box in (self.local, self.remote):
+                box.setChecked(on)
+                box.setEnabled(not on)
+
+        self.complete.toggled.connect(toggled)
         buttons = QDialogButtonBox()
         ok = buttons.addButton(t("r_remove"), QDialogButtonBox.ButtonRole.AcceptRole)
         ok.setStyleSheet("color: #c0392b")
@@ -128,6 +145,9 @@ class RemoveDialog(QDialog):
 
     def delete_remote(self):
         return self.remote.isChecked()
+
+    def everything(self):
+        return self.complete.isChecked()
 
 
 PEEK_BYTES = 256 * 1024  # same limit as the Dolphin plugin
@@ -154,6 +174,7 @@ class RemoveMixin:
         args = ["-m", "cloudtray", "remove", self.d.id, "--yes"]
         args += ["--delete-local"] if dlg.delete_local() else []
         args += ["--delete-remote"] if dlg.delete_remote() else []
+        args += ["--complete"] if dlg.everything() else []
         self.setEnabled(False)
         proc = QProcess(self)
         proc.setProcessChannelMode(QProcess.ProcessChannelMode.MergedChannels)

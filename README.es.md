@@ -161,7 +161,8 @@ cloudtray remove proton --delete-remote    # borra también el inicio de sesión
 ```
 
 Quitar una nube elimina sus unidades de systemd, su entrada en `config.toml`, sus exclusiones, registros y cachés.
-**Los archivos de la nube nunca se borran.** El remoto de rclone se conserva salvo que pidas `--delete-remote`.
+Con **Eliminar por completo** (`--complete`) se quitan además sus copias sin conexión, copias de seguridad programadas,
+carpetas locales e inicio de sesión. **Los archivos de la nube nunca se borran.** El remoto de rclone se conserva salvo que pidas `--delete-remote`.
 
 ## Limitaciones
 
