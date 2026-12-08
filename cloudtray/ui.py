@@ -16,7 +16,7 @@ from PyQt6.QtWidgets import (
     QMessageBox, QProgressBar, QPushButton, QSystemTrayIcon, QTabWidget, QVBoxLayout, QWidget,
 )
 
-from . import actions, config, downloads, ipc
+from . import actions, activity, config, downloads, ipc
 from .config import CACHE_DIR, RCLONE_CACHE, SYSTEMD_DIR
 from .i18n import t
 from .util import (
@@ -172,6 +172,7 @@ class TransferMonitor(QObject):
         self.d = d
         self.tracker = downloads.NotifyTracker()
         self.ids = {}
+        self.uploads = {}  # name -> size of the uploads seen in the last poll
         self.busy = False
         self._fetched.connect(self._on_fetched)
         self.timer = QTimer(self)
@@ -186,11 +187,17 @@ class TransferMonitor(QObject):
 
     def _on_fetched(self, rows):
         self.busy = False
+        was = self.uploads
+        self.uploads = {r["name"]: r["size"] for r in rows if r["upload"]}
+        for name, size in was.items():
+            if name not in self.uploads:
+                activity.record(self.d, "uploaded", name, size)
+        up = set(was) | set(self.uploads)
         for kind, name, pct, text in self.tracker.step(rows, time.time()):
             if kind == "update":
-                self.ids[name] = downloads.notify(t("n_dl_title", name=name), text, pct, self.ids.get(name))
+                self.ids[name] = downloads.notify(t("n_ul_title" if name in up else "n_dl_title", name=name), text, pct, self.ids.get(name))
             else:
-                downloads.notify(t("n_dl_done", name=name), "", 100, self.ids.pop(name, None), final=True)
+                downloads.notify(t("n_ul_done" if name in up else "n_dl_done", name=name), "", 100, self.ids.pop(name, None), final=True)
         self.updated.emit(rows)
 
 
@@ -239,9 +246,14 @@ class MountPanel(RemoveMixin, QWidget):
         grid.setColumnStretch(1, 1)
         root.addLayout(grid)
 
+        root.addWidget(QLabel(f"<b>{t('activity')}</b>"))
+        self.history = QListWidget()
+        self.history.setMinimumHeight(110)
+        root.addWidget(self.history)
+
         root.addWidget(QLabel(f"<b>{t('cached_files')}</b>"))
         self.files = QListWidget()
-        self.files.setMinimumHeight(190)
+        self.files.setMinimumHeight(130)
         root.addWidget(self.files)
         hint = QLabel(t("cache_hint"))
         hint.setWordWrap(True)
@@ -280,12 +292,14 @@ class MountPanel(RemoveMixin, QWidget):
             if self.busy:
                 self.state, text = "active", t("freeing")
             elif self.transferring and os.path.ismount(self.d.local):
-                self.state, text = "active", "⬇ " + t("downloading")
+                up = all(r["upload"] for r in self.transferring)
+                self.state, text = "active", ("⬆ " + t("uploading")) if up else ("⬇ " + t("downloading"))
             elif active == "active" and os.path.ismount(self.d.local):
                 self.state, text = "ok", "✔ " + t("mounted")
             else:
                 self.state, text = "error", "⚠ " + t("unmounted")
             self.status.setText(text)
+            self.show_history()
             self.bar.setVisible(self.busy)
             self.b_clear.setEnabled(not self.busy)
             self.b_restart.setEnabled(not self.busy)
@@ -293,10 +307,17 @@ class MountPanel(RemoveMixin, QWidget):
         except Exception as e:
             print("refresh error:", e, file=sys.stderr, flush=True)
 
+    def show_history(self):
+        lines = activity.recent(self.d) or [t("no_activity")]
+        if lines != [self.history.item(i).text() for i in range(self.history.count())]:
+            self.history.clear()
+            self.history.addItems(lines)
+            self.scan_cache()  # something changed, so the list of downloaded files did too
+
     def summary(self):
         if self.state == "active" and self.transferring and not self.busy:
             first = self.transferring[0]
-            return f"{t('tip_downloading')} {first['name']} ({first['percentage']}%)"
+            return f"{t('tip_uploading' if first['upload'] else 'tip_downloading')} {first['name']} ({first['percentage']}%)"
         return {"ok": t("tip_mounted"), "active": t("tip_working"), "error": t("tip_unmounted")}[self.state]
 
     def on_transfers(self, rows):
@@ -304,7 +325,8 @@ class MountPanel(RemoveMixin, QWidget):
         self.transferring = rows
         clear_layout(self.transfer_rows)
         for row in rows[:5]:
-            self.transfer_rows.addWidget(QLabel(row["name"]))
+            mark = "⬆ " + t("uploading") if row["upload"] else "⬇ " + t("downloading")
+            self.transfer_rows.addWidget(QLabel(f"{mark} {row['name']}"))
             bar = QProgressBar()
             bar.setRange(0, 100)
             bar.setValue(max(0, min(100, row["percentage"])))
@@ -390,7 +412,8 @@ class MountPanel(RemoveMixin, QWidget):
         self.refresh()
 
         def work():
-            actions.evict(self.d, [])  # keeps files that are open or not uploaded yet
+            freed, _kept = actions.evict(self.d, [])  # keeps files that are open or not uploaded yet
+            activity.record(self.d, "freed", self.d.name, freed)
             self.clear_done.emit()
 
         threading.Thread(target=work, daemon=True).start()

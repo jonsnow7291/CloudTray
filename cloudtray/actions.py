@@ -7,7 +7,7 @@ import sys
 
 import json
 
-from . import config, folders
+from . import activity, config, folders
 from .config import Drive
 from .i18n import t
 from .util import human_size
@@ -102,6 +102,7 @@ def free(paths, drives, assume_yes=False):
             continue
         if d.mode == "mount":
             freed, kept = evict(d, rel)
+            activity.record(d, "freed", "/".join(rel) or d.name, freed)
             body = t("a_freed", size=human_size(freed))
             if kept:
                 body += " " + t("a_kept", n=kept)
@@ -151,6 +152,7 @@ def download(paths, drives):
                         pass
             except OSError:
                 pass
+        activity.record(d, "downloaded", "/".join(_rel) or d.name, total)
         notify(d.name, t("a_downloaded", n=len(files)))
 
 

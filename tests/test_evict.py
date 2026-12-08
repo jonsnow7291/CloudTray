@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from unittest import mock
 
-from cloudtray import actions, config, units
+from cloudtray import actions, activity, config, units
 
 
 class EvictTest(unittest.TestCase):
@@ -25,3 +25,12 @@ class EvictTest(unittest.TestCase):
         d = config.Drive(name="G", remote="g:", mode="mount", local="/tmp/g", cache_size="5G")
         args = units.mount_args(d)
         self.assertEqual(args[args.index("--vfs-cache-max-size") + 1], "5000000000B")
+
+    def test_activity_lists_newest_first(self):
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(config, "STATE_DIR", tmp):
+            d = config.Drive(name="G", remote="g:", mode="mount", local="/tmp/g")
+            activity.record(d, "downloaded", "a.pdf", 10)
+            activity.record(d, "freed", "b.pdf", 20)
+            lines = activity.recent(d)
+        self.assertIn("b.pdf", lines[0])
+        self.assertIn("a.pdf", lines[1])

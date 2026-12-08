@@ -38,15 +38,17 @@ def rc_call(path, command, params=None, timeout=1.5):
 
 
 def transfers(drive):
-    """Transfers in progress on a mount: [{name, size, bytes, percentage, speed, eta}, ...]."""
+    """Transfers in progress on a mount: [{name, size, bytes, percentage, speed, eta, upload}, ...]."""
     stats = rc_call(drive.rc_socket, "core/stats")
     if not stats:
         return []
+    queue = (rc_call(drive.rc_socket, "vfs/queue") or {}).get("queue") or []
+    uploading = {item.get("name") for item in queue}
     rows = []
     for tr in stats.get("transferring") or []:
         rows.append(dict(name=tr.get("name", "?"), size=int(tr.get("size") or 0), bytes=int(tr.get("bytes") or 0),
                          percentage=int(tr.get("percentage") or 0), speed=float(tr.get("speed") or 0),
-                         eta=tr.get("eta")))
+                         eta=tr.get("eta"), upload=tr.get("name") in uploading))
     return rows
 
 

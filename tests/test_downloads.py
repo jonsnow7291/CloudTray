@@ -75,7 +75,7 @@ class RcClientTests(unittest.TestCase):
             finally:
                 server.shutdown()
                 os.environ.pop("XDG_RUNTIME_DIR", None)
-        self.assertEqual(rows, [dict(name="f.bin", size=100, bytes=25, percentage=25, speed=10.5, eta=7)])
+        self.assertEqual(rows, [dict(name="f.bin", size=100, bytes=25, percentage=25, speed=10.5, eta=7, upload=False)])
 
     def test_missing_socket_is_empty_not_an_error(self):
         d = config.Drive(name="T", remote="nosuch:", mode="mount", local="/tmp/x")

@@ -5,7 +5,7 @@ import shutil
 import subprocess
 
 from . import config
-from .config import CACHE_DIR, CONFIG_DIR, HOME, RCLONE_CACHE, SYSTEMD_DIR
+from .config import CACHE_DIR, CONFIG_DIR, HOME, RCLONE_CACHE, STATE_DIR, SYSTEMD_DIR
 from .i18n import t
 
 
@@ -53,7 +53,7 @@ def remove(d, delete_local=False, delete_remote=False, say=print):
     from . import integration
     integration.write_overlay_map(config.load())
 
-    for path in (d.filters, d.filters + ".md5", d.log, f"{CACHE_DIR}/{d.id}-sizes.json"):
+    for path in (d.filters, d.filters + ".md5", d.log, f"{STATE_DIR}/{d.id}.activity", f"{CACHE_DIR}/{d.id}-sizes.json"):
         if os.path.exists(path):
             os.remove(path)
     name = d.remote.rstrip(":")
