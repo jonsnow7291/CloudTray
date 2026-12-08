@@ -4,10 +4,12 @@ import os
 import shutil
 import subprocess
 import sys
+import tempfile
+import time
 
 import json
 
-from . import activity, config, folders
+from . import activity, config, downloads, folders
 from .config import Drive
 from .i18n import t
 from .util import human_size
@@ -34,6 +36,16 @@ def notify(title, body="", critical=False):
                         "-u", "critical" if critical else "normal", title, body])
     else:
         print(f"{title}: {body}", file=sys.stderr)
+
+
+class Progress:
+    """One notification with a progress bar that is updated in place."""
+
+    def __init__(self, title):
+        self.title, self.id = title, None
+
+    def show(self, pct, text, final=False):
+        self.id = downloads.notify(self.title, text, pct, self.id, final=final)
 
 
 def confirm(title, text):
@@ -144,16 +156,175 @@ def download(paths, drives):
         if total > d.cache_bytes:
             notify(d.name, t("a_too_big", size=human_size(total), limit=human_size(d.cache_bytes)), critical=True)
             continue
-        notify(d.name, t("a_downloading", n=len(files), size=human_size(total)))
+        bar = Progress(d.name)
+        bar.show(0, t("a_downloading", n=len(files), size=human_size(total)))
+        done, started, shown = 0, time.monotonic(), 0.0
         for f in files:
             try:
                 with open(f, "rb") as fh:
-                    while fh.read(4 * 1024 * 1024):
-                        pass
+                    while chunk := fh.read(1024 * 1024):
+                        done += len(chunk)
+                        now = time.monotonic()
+                        if total and now - shown >= 1:
+                            shown = now
+                            speed = done / max(now - started, 0.001)
+                            row = dict(bytes=done, size=total, speed=speed, eta=max(total - done, 0) / speed)
+                            bar.show(min(99, done * 100 // total), downloads.describe(row))
             except OSError:
                 pass
+        bar.show(100, t("a_downloaded", n=len(files)), final=True)
         activity.record(d, "downloaded", "/".join(_rel) or d.name, total)
-        notify(d.name, t("a_downloaded", n=len(files)))
+
+
+def _rclone(d, *args):
+    return subprocess.run(["rclone", *args, *d.rclone_flags], capture_output=True, text=True, timeout=600)
+
+
+def convert(paths, drives, replace=False, assume_yes=False):
+    """Save a native Google document as a real Office file, so it can be edited and synced.
+
+    With `replace`, the original goes to the Drive trash (only after the new file is verified) and the new
+    file takes its name.
+    """
+    for path in paths:
+        d, rel = drive_for(path, drives)
+        if d is None or d.mode != "mount" or not rel:
+            notify("CloudTray", t("a_not_managed", path=path), critical=True)
+            continue
+        source = d.remote + "/".join(rel)
+        if _remote_size(d, source) != -1:  # unknown size is how Google documents show up
+            notify(d.name, t("a_not_gdoc", name=rel[-1]), critical=True)
+            continue
+        stem, ext = os.path.splitext(rel[-1])
+        name = f"{stem} ({t('editable')}){ext}"
+        # when replacing, upload under a provisional name that cannot clash with an earlier editable copy
+        upload = f"{stem} (cloudtray-{os.getpid()}){ext}" if replace else name
+        target = d.remote + "/".join(rel[:-1] + [upload])
+        if not replace and os.path.exists(os.path.join(os.path.dirname(path), name)):
+            notify(d.name, t("a_exists", name=name), critical=True)
+            continue
+        owner, me = _owner(d, source), _my_account(d)
+        foreign = bool(owner and me and owner != me)
+        if foreign and replace:
+            # only the owner can send it to the trash: offer a copy instead of failing at the end
+            if not assume_yes and not confirm(d.name, t("q_foreign", name=rel[-1], owner=owner)):
+                continue
+            convert([path], drives)
+            continue
+        if replace and not assume_yes:
+            text = t("q_replace", name=rel[-1])
+            if owner and not me:
+                text = t("owner_line", owner=owner) + "\n\n" + text
+            if not confirm(d.name, text):
+                continue
+        bar, steps = Progress(d.name), 4 if replace else 2
+
+        def step(n, key):
+            text = t("a_step", n=n, total=steps, what=t(key))
+            bar.show((n - 1) * 100 // steps, f"{rel[-1]}\n{text}")
+
+        step(1, "s_export")
+        with tempfile.TemporaryDirectory() as tmp:
+            local = os.path.join(tmp, "doc" + ext)
+            result = _rclone(d, "copyto", source, local)
+            if result.returncode == 0:
+                size = os.path.getsize(local)
+                step(2, "s_upload")
+                result = _rclone(d, "copyto", "--ignore-existing", local, target)
+        if result.returncode != 0:
+            bar.show(100, t("s_failed"), final=True)
+            _notify_error(d, result)
+            continue
+        _my_account(d, target)
+        if replace:
+            step(3, "s_verify")
+            if size <= 0 or _remote_size(d, target) != size:
+                bar.show(100, t("s_failed"), final=True)
+                notify(d.name, t("a_not_verified", name=upload), critical=True)
+                continue
+            step(4, "s_swap")
+            result = _rclone(d, "deletefile", "--drive-use-trash=true", source)
+            if result.returncode != 0:
+                # typically a document owned by someone else: keep both, with a readable name
+                _rclone(d, "moveto", "--ignore-existing", target, d.remote + "/".join(rel[:-1] + [name]))
+                downloads.rc_call(d.rc_socket, "vfs/refresh",
+                                  {"dir": "/".join(rel[:-1])} if rel[:-1] else {}, timeout=30)
+                bar.show(100, t("s_failed"), final=True)
+                notify(d.name, t("a_kept_both", name=rel[-1], copy=name), critical=True)
+                continue
+            result = _rclone(d, "moveto", target, source)
+            if result.returncode != 0:
+                bar.show(100, t("s_failed"), final=True)
+                _notify_error(d, result)
+                continue
+            name = rel[-1]
+        downloads.rc_call(d.rc_socket, "vfs/refresh", {"dir": "/".join(rel[:-1])} if rel[:-1] else {}, timeout=30)
+        activity.record(d, "uploaded", name, size)
+        text = t("a_replaced" if replace else "a_converted", name=name)
+        me = _my_account(d)
+        if not replace and owner and me and owner != me:
+            text += " " + t("a_foreign", owner=owner)
+        bar.show(100, text, final=True)
+
+
+def _owner(d, remote_path):
+    """Email of the owner of a Drive file, or "" if it cannot be known."""
+    info = _rclone(d, "lsjson", "--stat", "-M", "--drive-metadata-owner", "read", remote_path)
+    try:
+        return json.loads(info.stdout)["Metadata"]["owner"] if info.returncode == 0 else ""
+    except (ValueError, KeyError, TypeError):
+        return ""
+
+
+def _my_account(d, own_file=None):
+    """The account of this drive, learnt from a file we uploaded ourselves and remembered."""
+    path = f"{config.STATE_DIR}/{d.id}.account"
+    if own_file:
+        me = _owner(d, own_file)
+        if me:
+            os.makedirs(config.STATE_DIR, exist_ok=True)
+            with open(path, "w") as f:
+                f.write(me)
+    try:
+        with open(path) as f:
+            return f.read().strip()
+    except OSError:
+        return ""
+
+
+def foreign_file(d):
+    return f"{config.STATE_DIR}/{d.id}.foreign.json"
+
+
+def scan_foreign(d):
+    """List the Google documents owned by someone else, so the file manager menu can offer only a copy."""
+    me = _my_account(d)
+    if not me:
+        return  # not known yet: convert() still checks the owner before replacing
+    result = _rclone(d, "lsjson", "-R", "--files-only", "--fast-list", "-M", "--drive-metadata-owner", "read",
+                     "--include", "*.{docx,xlsx,pptx}", d.remote)
+    if result.returncode != 0:
+        return
+    try:
+        paths = [os.path.join(d.local, f["Path"]) for f in json.loads(result.stdout)
+                 if f["Size"] < 0 and (f.get("Metadata") or {}).get("owner", me) != me]
+    except (ValueError, KeyError, TypeError):
+        return
+    os.makedirs(config.STATE_DIR, exist_ok=True)
+    with open(foreign_file(d), "w") as f:
+        json.dump(paths, f)
+
+
+def _remote_size(d, remote_path):
+    info = _rclone(d, "lsjson", "--stat", remote_path)
+    try:
+        return json.loads(info.stdout)["Size"] if info.returncode == 0 else None
+    except (ValueError, KeyError, TypeError):
+        return None
+
+
+def _notify_error(d, result):
+    notify(d.name, (result.stderr.strip().splitlines() or ["rclone error"])[-1], critical=True)
 
 
 def show(paths, drives):
@@ -175,6 +346,10 @@ def run(action, paths, assume_yes=False):
         free(paths, drives, assume_yes)
     elif action == "download":
         download(paths, drives)
+    elif action == "convert":
+        convert(paths, drives)
+    elif action == "replace":
+        convert(paths, drives, replace=True, assume_yes=assume_yes)
     elif action == "show":
         show(paths, drives)
     else:

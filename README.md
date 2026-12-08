@@ -121,6 +121,11 @@ cloudtray remove proton --delete-remote    # also delete the rclone login
 Removing a cloud deletes its systemd units, its entry in `config.toml`, its exclusions, logs and caches. **Files in the
 cloud are never deleted.** The rclone remote is kept unless you ask for `--delete-remote`.
 
+Native Google documents (Docs, Sheets, Slides) show up in a mount as 0-byte files and cannot be opened. With the
+Dolphin plugin, **Convert to an editable copy** creates a real Office file next to them; the original is unchanged and
+the two are independent from then on. **Convert and replace** keeps a single file: the original goes to the Drive
+trash, and its link, sharing, comments and history do not carry over.
+
 ## Limitations
 
 - `rclone bisync` is still marked beta upstream. Keep backups of anything you cannot lose.

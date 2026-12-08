@@ -49,7 +49,8 @@ EMBLEM_DIR = f"{HOME}/.local/share/icons/hicolor/scalable/emblems"
 
 def write_overlay_map(drives):
     """Tell the Dolphin overlay plugin which folders are rclone mounts."""
-    mounts = [{"local": d.local, "remote": d.remote.rstrip(":")} for d in drives if d.mode == "mount"]
+    mounts = [{"local": d.local, "remote": d.remote.rstrip(":"), "foreign": f"{STATE_DIR}/{d.id}.foreign.json"}
+              for d in drives if d.mode == "mount"]
     syncs = [{"local": d.local} for d in drives if d.mode == "sync"]
     os.makedirs(os.path.dirname(OVERLAY_FILE), exist_ok=True)
     with open(OVERLAY_FILE, "w") as f:

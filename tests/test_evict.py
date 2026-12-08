@@ -8,6 +8,13 @@ from cloudtray import actions, activity, config, units
 
 
 class EvictTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        patcher = mock.patch.object(config, "STATE_DIR", tmp.name)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
     def test_removes_clean_files_and_keeps_pending_uploads(self):
         with tempfile.TemporaryDirectory() as tmp, mock.patch.object(config, "RCLONE_CACHE", tmp):
             for name, dirty in (("done", False), ("pending", True)):
@@ -34,3 +41,78 @@ class EvictTest(unittest.TestCase):
             lines = activity.recent(d)
         self.assertIn("b.pdf", lines[0])
         self.assertIn("a.pdf", lines[1])
+
+    def test_convert_uploads_a_copy_only_for_google_documents(self):
+        d = config.Drive(name="G", remote="g:", mode="mount", local="/tmp/g")
+        for size, expected in ((-1, ["copyto", "copyto"]), (5, [])):
+            calls = []
+
+            def fake(_d, *args):
+                calls.append(args)
+                if args[0] == "copyto" and args[1].startswith("g:"):
+                    open(args[2], "w").close()
+                return mock.Mock(returncode=0, stdout=json.dumps({"Size": size}), stderr="")
+
+            with mock.patch.object(actions, "_rclone", fake), mock.patch.object(actions, "notify"), \
+                    mock.patch.object(activity, "record"), mock.patch.object(actions.downloads, "rc_call"), mock.patch.object(actions.downloads, "notify"):
+                actions.convert(["/tmp/g/dir/a.pptx"], [d])
+            self.assertEqual([c[0] for c in calls if c[0] != "lsjson"], expected)
+            if size < 0:
+                self.assertRegex([c for c in calls if c[0] == "copyto"][-1][-1], r"^g:dir/a \(editable\)\.pptx$")
+
+    def test_replace_trashes_the_original_only_after_verifying(self):
+        d = config.Drive(name="G", remote="g:", mode="mount", local="/tmp/g")
+        for uploaded, expected in ((3, ["copyto", "copyto", "deletefile", "moveto"]), (1, ["copyto", "copyto"])):
+            calls = []
+
+            def fake(_d, *args):
+                calls.append(args)
+                if args[0] == "copyto" and args[1].startswith("g:"):
+                    with open(args[2], "w") as f:
+                        f.write("abc")
+                size = -1 if args[-1] == "g:a.pptx" else uploaded
+                return mock.Mock(returncode=0, stdout=json.dumps({"Size": size}), stderr="")
+
+            with mock.patch.object(actions, "_rclone", fake), mock.patch.object(actions, "notify"), \
+                    mock.patch.object(activity, "record"), mock.patch.object(actions.downloads, "rc_call"), mock.patch.object(actions.downloads, "notify"):
+                actions.convert(["/tmp/g/a.pptx"], [d], replace=True, assume_yes=True)
+            self.assertEqual([c[0] for c in calls if c[0] != "lsjson"], expected)
+
+    def test_replace_keeps_a_readable_copy_when_the_original_cannot_be_deleted(self):
+        d = config.Drive(name="G", remote="g:", mode="mount", local="/tmp/g")
+        calls = []
+
+        def fake(_d, *args):
+            calls.append(args)
+            if args[0] == "copyto" and args[1].startswith("g:"):
+                with open(args[2], "w") as f:
+                    f.write("abc")
+            size = -1 if args[-1] == "g:a.pptx" else 3
+            return mock.Mock(returncode=int(args[0] == "deletefile"), stdout=json.dumps({"Size": size}), stderr="403")
+
+        with mock.patch.object(actions, "_rclone", fake), mock.patch.object(actions, "notify"), \
+                mock.patch.object(activity, "record"), mock.patch.object(actions.downloads, "rc_call"), \
+                mock.patch.object(actions.downloads, "notify"):
+            actions.convert(["/tmp/g/a.pptx"], [d], replace=True, assume_yes=True)
+        self.assertEqual(calls[-1][0], "moveto")
+        self.assertRegex(calls[-1][-1], r"^g:a \(editable\)\.pptx$")
+
+    def test_replacing_someone_elses_document_never_tries_to_delete_it(self):
+        d = config.Drive(name="G", remote="g:", mode="mount", local="/tmp/g")
+        with open(f"{config.STATE_DIR}/g.account", "w") as f:
+            f.write("me@example.com")
+        calls = []
+
+        def fake(_d, *args):
+            calls.append(args)
+            if args[0] == "copyto" and args[1].startswith("g:"):
+                open(args[2], "w").close()
+            owner = "me@example.com" if "editable" in args[-1] else "other@example.com"
+            return mock.Mock(returncode=0, stdout=json.dumps({"Size": -1, "Metadata": {"owner": owner}}), stderr="")
+
+        with mock.patch.object(actions, "_rclone", fake), mock.patch.object(actions, "notify"), \
+                mock.patch.object(activity, "record"), mock.patch.object(actions.downloads, "rc_call"), \
+                mock.patch.object(actions.downloads, "notify"):
+            actions.convert(["/tmp/g/a.pptx"], [d], replace=True, assume_yes=True)
+        self.assertNotIn("deletefile", [c[0] for c in calls])
+        self.assertIn("copyto", [c[0] for c in calls])

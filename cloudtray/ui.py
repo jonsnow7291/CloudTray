@@ -278,13 +278,19 @@ class MountPanel(RemoveMixin, QWidget):
         self.clear_done.connect(self.on_clear_done)
         self.monitor = TransferMonitor(d, self)
         self.monitor.updated.connect(self.on_transfers)
-        for period, fn in ((5000, self.refresh), (60_000, self.scan_cache), (300_000, self.scan_account)):
+        for period, fn in ((5000, self.refresh), (60_000, self.scan_cache), (300_000, self.scan_account),
+                           (600_000, self.scan_owners)):
             timer = QTimer(self)
             timer.timeout.connect(fn)
             timer.start(period)
         self.refresh()
         self.scan_cache()
         self.scan_account()
+        self.scan_owners()
+
+    def scan_owners(self):
+        if "drive.google" in self.d.web:
+            threading.Thread(target=actions.scan_foreign, args=(self.d,), daemon=True).start()
 
     def refresh(self):
         try:

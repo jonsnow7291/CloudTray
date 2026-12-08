@@ -6,6 +6,7 @@
 #include <QAction>
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -36,6 +37,9 @@ public:
 
         QStringList paths;
         bool allMount = true; // free / download apply to any item of a mount
+        bool allGdocs = true; // Google documents appear in a mount as empty Office files
+        bool anyForeign = false; // documents owned by someone else cannot be replaced
+        const QStringList foreign = foreignPaths(state.value(QStringLiteral("mounts")).toArray());
         bool allTopFolder = true; // in a sync drive only first-level folders can be freed
         for (const QUrl &url : props.urlList()) {
             if (!url.isLocalFile()) {
@@ -50,6 +54,10 @@ public:
             allMount = allMount && !mount.isEmpty();
             const bool top = !sync.isEmpty() && path != sync && !path.mid(sync.size() + 1).contains(QLatin1Char('/'));
             allTopFolder = allTopFolder && top && QFileInfo(path).isDir();
+            const QFileInfo info(path);
+            allGdocs = allGdocs && info.isFile() && info.size() == 0
+                && QStringList{QStringLiteral("docx"), QStringLiteral("xlsx"), QStringLiteral("pptx")}.contains(info.suffix().toLower());
+            anyForeign = anyForeign || foreign.contains(path);
             paths << path;
         }
         if (paths.isEmpty()) {
@@ -70,6 +78,14 @@ public:
             add(QStringLiteral("free"), QStringLiteral("edit-clear-all"),
                 es ? QStringLiteral("Liberar espacio (dejar solo en la nube)") : QStringLiteral("Free up space (keep only in the cloud)"));
         }
+        if (allMount && allGdocs) {
+            add(QStringLiteral("convert"), QStringLiteral("document-edit"),
+                es ? QStringLiteral("Convertir en copia editable") : QStringLiteral("Convert to an editable copy"));
+            if (!anyForeign) {
+                add(QStringLiteral("replace"), QStringLiteral("document-replace"),
+                    es ? QStringLiteral("Convertir y reemplazar…") : QStringLiteral("Convert and replace…"));
+            }
+        }
         if (allMount) {
             add(QStringLiteral("download"), QStringLiteral("download"),
                 es ? QStringLiteral("Descargar ahora (mantener en caché)") : QStringLiteral("Download now (keep in cache)"));
@@ -79,6 +95,21 @@ public:
     }
 
 private:
+    // Written by the CloudTray tray: Google documents that belong to other people.
+    static QStringList foreignPaths(const QJsonArray &mounts)
+    {
+        QStringList result;
+        for (const QJsonValue &v : mounts) {
+            QFile f(v.toObject().value(QStringLiteral("foreign")).toString());
+            if (f.open(QIODevice::ReadOnly)) {
+                for (const QJsonValue &p : QJsonDocument::fromJson(f.readAll()).array()) {
+                    result << QDir::cleanPath(p.toString());
+                }
+            }
+        }
+        return result;
+    }
+
     // The managed folder containing `path` (or equal to it), empty if none.
     static QString rootOf(const QString &path, const QJsonArray &drives)
     {

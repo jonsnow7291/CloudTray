@@ -109,6 +109,11 @@ Solo se pueden alternar carpetas de primer nivel. Los archivos sueltos en la ra�
 iconos que indican si cada archivo de un montaje está descargado, a medias o solo en la nube; ver
 [plugin/README.md](plugin/README.md).
 
+Los documentos nativos de Google (Docs, Hojas, Presentaciones) aparecen en un montaje con 0 bytes y no se pueden
+abrir. Con el plugin de Dolphin, **Convertir en copia editable** crea al lado un archivo de Office real; el original no
+cambia y desde entonces son independientes. **Convertir y reemplazar** deja un solo archivo: el original va a la
+papelera de Drive, y no se conservan su enlace, permisos, comentarios ni historial.
+
 ## Quitar una nube
 
 Desde el panel: abre la pestaña de la nube y usa **Quitar esta nube…**. O desde una terminal:
