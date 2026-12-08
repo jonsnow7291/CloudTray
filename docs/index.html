@@ -93,6 +93,11 @@ section{padding:64px 0}
 .code button{position:absolute;top:10px;right:10px;background:var(--blue);color:#fff;border:0;border-radius:8px;padding:4px 12px;font-size:.85rem}
 [hidden]{display:none!important}
 
+.table{overflow-x:auto;margin-top:24px}
+table{border-collapse:collapse;width:100%;min-width:520px}
+th,td{text-align:left;padding:11px 14px;border-bottom:1px solid var(--line);vertical-align:top}
+.level{display:inline-flex;align-items:center;gap:8px;white-space:nowrap}
+.level::before{content:"";width:11px;height:11px;border-radius:50%;background:var(--c)}
 details{border-top:1px solid var(--line);padding:14px 0}
 summary{cursor:pointer;font-weight:700}
 footer{padding:36px 0 56px;color:var(--soft);font-size:.92rem}
@@ -117,7 +122,7 @@ footer{padding:36px 0 56px;color:var(--soft);font-size:.92rem}
 <div class="wrap">
   <header>
     <svg><use href="#logo"/></svg> CloudTray
-    <nav><a href="#hace">Qué hace</a><a href="#iconos">Iconos</a><a href="#instalar">Instalar</a><a href="nubes.html">Conectar nubes</a><a href="https://github.com/jonsnow7291/CloudTray">GitHub</a></nav>
+    <nav><a href="#hace">Qué hace</a><a href="#iconos">Iconos</a><a href="#instalar">Instalar</a><a href="nubes.html">Conectar nubes</a><a href="#soporte">Soporte</a><a href="https://github.com/jonsnow7291/CloudTray">GitHub</a></nav>
   </header>
 
   <div class="hero">
@@ -128,7 +133,7 @@ footer{padding:36px 0 56px;color:var(--soft);font-size:.92rem}
         <a class="button main" href="https://github.com/jonsnow7291/CloudTray/archive/refs/heads/main.zip">Descargar CloudTray (.zip)</a>
         <a class="button" href="#instalar">Ver cómo se instala</a>
       </div>
-      <p class="small">Libre, licencia MIT. Hecho sobre <a href="https://rclone.org">rclone</a>. Probado en CachyOS (Arch) con KDE Plasma.</p>
+      <p class="small">Libre, licencia MIT. Hecho sobre <a href="https://rclone.org">rclone</a>. Probado en CachyOS y Kubuntu.</p>
     </div>
 
     <div class="window" aria-label="Demostración interactiva">
@@ -176,7 +181,7 @@ footer{padding:36px 0 56px;color:var(--soft);font-size:.92rem}
   <div class="wrap">
     <h2>Instalar</h2>
     <p>Necesitas Linux con systemd y bandeja del sistema, rclone 1.66 o superior y Python 3.11 o superior.</p>
-    <p class="small">Probado a diario en CachyOS. En Arch, Debian, Ubuntu y Fedora se ha comprobado la instalación, pero no el uso en un escritorio. En Debian y Ubuntu el instalador ofrece una versión más nueva de rclone. El menú y los iconos son para Dolphin (KDE).</p>
+    <p class="small">Mira <a href="#soporte">dónde se ha probado</a>. En Debian y Ubuntu el instalador ofrece una versión más nueva de rclone. El menú y los iconos son para Dolphin (KDE).</p>
 
     <ol class="steps">
       <li>
@@ -194,6 +199,39 @@ footer{padding:36px 0 56px;color:var(--soft);font-size:.92rem}
     </ol>
     <p><b>Actualizar:</b> descarga la versión nueva y ejecuta <code>bash install.sh</code> otra vez.<br>
     <b>Desinstalar:</b> <code>bash install.sh --uninstall</code>. Tus archivos y la nube no se tocan.</p>
+  </div>
+</section>
+
+<section class="paper" id="soporte">
+  <div class="wrap">
+    <h2>Dónde funciona</h2>
+    <p>CloudTray es para Linux. Así está cada sistema hoy:</p>
+    <div class="table">
+      <table>
+        <thead><tr><th>Sistema</th><th>Estado</th><th>Qué se ha comprobado</th></tr></thead>
+        <tbody>
+          <tr><td>CachyOS con KDE Plasma</td><td><span class="level" style="--c:var(--local)">Probado</span></td><td>Es donde se desarrolla y se usa.</td></tr>
+          <tr><td>Kubuntu</td><td><span class="level" style="--c:var(--local)">Probado</span></td><td>Instalado y usado en una máquina virtual.</td></tr>
+          <tr><td>Arch, Fedora, Debian, Ubuntu</td><td><span class="level" style="--c:var(--blue)">Instalación probada</span></td><td>Instala, pasa las pruebas y compila el plugin de Dolphin en contenedores. Falta usarlo en un escritorio.</td></tr>
+          <tr><td>GNOME, XFCE, Cinnamon y otros</td><td><span class="level" style="--c:var(--backup)">Sin probar</span></td><td>Sin menú ni iconos en el explorador. GNOME necesita la extensión AppIndicator para la bandeja.</td></tr>
+          <tr><td>Linux sin systemd</td><td><span class="level" style="--c:var(--cloud)">No funciona</span></td><td>Los montajes y las sincronizaciones son servicios de systemd.</td></tr>
+          <tr><td>Windows y macOS</td><td><span class="level" style="--c:var(--cloud)">No disponible</span></td><td>No hay versión.</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <h2 style="margin-top:44px">Nubes</h2>
+    <div class="table">
+      <table>
+        <thead><tr><th>Nube</th><th>Estado</th><th>Detalle</th></tr></thead>
+        <tbody>
+          <tr><td>Google Drive</td><td><span class="level" style="--c:var(--local)">Probada</span></td><td>Con todas las funciones.</td></tr>
+          <tr><td>Proton Drive</td><td><span class="level" style="--c:var(--local)">Probada</span></td><td>En sincronización. Usa una conexión no oficial de rclone.</td></tr>
+          <tr><td>OneDrive</td><td><span class="level" style="--c:var(--blue)">Parcial</span></td><td>Probado el montaje. Sin enlaces ni papelera.</td></tr>
+          <tr><td>Dropbox y otras de rclone</td><td><span class="level" style="--c:var(--backup)">Sin probar</span></td><td>Deberían montar o sincronizar.</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p style="margin-top:28px">Es un proyecto personal, sin garantía ni plazos de respuesta. Si algo falla, <a href="https://github.com/jonsnow7291/CloudTray/issues/new">cuéntalo en GitHub</a> con tu distribución, tu escritorio y lo que muestre la terminal. No pegues contraseñas, tokens ni el archivo <code>rclone.conf</code>.</p>
   </div>
 </section>
 
