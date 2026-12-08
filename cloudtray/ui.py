@@ -4,7 +4,6 @@ import hashlib
 import json
 import os
 import re
-import shutil
 import sys
 import threading
 import time
@@ -17,7 +16,7 @@ from PyQt6.QtWidgets import (
     QMessageBox, QProgressBar, QPushButton, QSystemTrayIcon, QTabWidget, QVBoxLayout, QWidget,
 )
 
-from . import config, downloads, ipc
+from . import actions, config, downloads, ipc
 from .config import CACHE_DIR, RCLONE_CACHE, SYSTEMD_DIR
 from .i18n import t
 from .util import (
@@ -275,10 +274,6 @@ class MountPanel(RemoveMixin, QWidget):
         self.scan_cache()
         self.scan_account()
 
-    def cache_dirs(self):
-        name = self.d.remote.rstrip(":")
-        return glob.glob(f"{RCLONE_CACHE}/vfs/{name}{{*") + glob.glob(f"{RCLONE_CACHE}/vfsMeta/{name}{{*")
-
     def refresh(self):
         try:
             active = sd_show(self.d.mount_unit, "ActiveState").get("ActiveState")
@@ -344,6 +339,9 @@ class MountPanel(RemoveMixin, QWidget):
                             continue
                         size = int(meta.get("Size", 0))
                         have = min(size, sum(int(r.get("Size", 0)) for r in meta.get("Rs") or []))
+                        data = os.path.join(base.replace("/vfsMeta/", "/vfs/"), os.path.relpath(p, base))
+                        if not os.path.exists(data):  # freed: rclone may write the metadata again from memory
+                            continue
                         total += have
                         items.append((mtime, os.path.relpath(p, base), have, size))
             items.sort(reverse=True)
@@ -392,10 +390,7 @@ class MountPanel(RemoveMixin, QWidget):
         self.refresh()
 
         def work():
-            sh("systemctl", "--user", "stop", self.d.mount_unit, timeout=300)
-            for x in self.cache_dirs():
-                shutil.rmtree(x, ignore_errors=True)
-            sh("systemctl", "--user", "start", self.d.mount_unit, timeout=60)
+            actions.evict(self.d, [])  # keeps files that are open or not uploaded yet
             self.clear_done.emit()
 
         threading.Thread(target=work, daemon=True).start()

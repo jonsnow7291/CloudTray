@@ -1,11 +1,19 @@
 # Builds the Dolphin overlay plugin without CMake. Needs qt6-base and kio (with headers) and g++.
 QT_INC  = /usr/include/qt6
 KF_INC  = /usr/include/KF6
-INCLUDES = -I$(QT_INC) -I$(QT_INC)/QtCore -I$(QT_INC)/QtGui -I$(KF_INC)/KIOCore -I$(KF_INC)/KIO -I$(KF_INC)/KCoreAddons -I$(KF_INC)
+INCLUDES = -I$(QT_INC) -I$(QT_INC)/QtCore -I$(QT_INC)/QtGui -I$(KF_INC)/KIOCore -I$(KF_INC)/KIO -I$(KF_INC)/KCoreAddons -I$(KF_INC)/KIOWidgets -I$(KF_INC)/KIOGui -I$(QT_INC)/QtWidgets -I$(KF_INC)
 CXXFLAGS = -std=c++20 -O2 -fPIC -Wall -Wextra
 LIBS = -lKF6KIOCore -lKF6CoreAddons -lQt6Core
 MOC = /usr/lib/qt6/moc
 PLUGIN_DIR = /usr/lib/qt6/plugins/kf6/overlayicon
+MENU_DIR = /usr/lib/qt6/plugins/kf6/kfileitemaction
+
+all: build/cloudtray_overlay.so build/cloudtray_menu.so
+
+build/cloudtray_menu.so: cloudtray_menu.cpp cloudtraymenu.json
+	mkdir -p build
+	$(MOC) -I. $(INCLUDES) cloudtray_menu.cpp -o build/cloudtray_menu.moc
+	$(CXX) $(CXXFLAGS) $(INCLUDES) -I. -Ibuild -shared cloudtray_menu.cpp -o $@ $(LIBS) -lKF6KIOWidgets -lQt6Widgets -lQt6Gui
 
 build/cloudtray_overlay.so: cloudtray_overlay.cpp cloudtrayoverlay.json
 	mkdir -p build
@@ -17,13 +25,14 @@ test: build/cloudtray_overlay.so test_overlay.cpp
 	build/test_overlay $(CURDIR)/build/cloudtray_overlay.so $(ARGS)
 
 # needs administrator rights: Dolphin only looks for plugins in the system plugin directory
-install: build/cloudtray_overlay.so
+install: all
 	install -Dm755 build/cloudtray_overlay.so $(PLUGIN_DIR)/cloudtray_overlay.so
+	install -Dm755 build/cloudtray_menu.so $(MENU_DIR)/cloudtray_menu.so
 
 uninstall:
-	rm -f $(PLUGIN_DIR)/cloudtray_overlay.so
+	rm -f $(PLUGIN_DIR)/cloudtray_overlay.so $(MENU_DIR)/cloudtray_menu.so
 
 clean:
 	rm -rf build
 
-.PHONY: test install uninstall clean
+.PHONY: all test install uninstall clean

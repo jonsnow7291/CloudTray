@@ -8,6 +8,8 @@
 
 #include <QDateTime>
 #include <QDir>
+#include <QDirIterator>
+#include <QHash>
 #include <QFile>
 #include <QFileInfo>
 #include <QJsonArray>
@@ -16,6 +18,7 @@
 #include <QMutex>
 #include <QMutexLocker>
 #include <QTextStream>
+#include <QTimer>
 #include <QUrl>
 #include <QVariantList>
 
@@ -69,39 +72,74 @@ public:
     explicit CloudTrayOverlay(QObject *parent = nullptr)
         : KOverlayIconPlugin(parent)
     {
+        // Dolphin only asks once per item, so changes (downloads, freed space) have to be announced.
+        auto *timer = new QTimer(this);
+        connect(timer, &QTimer::timeout, this, &CloudTrayOverlay::refresh);
+        timer->start(2000);
     }
 
     QStringList getOverlays(const QUrl &url) override
     {
-        QStringList result;
-        if (url.isLocalFile()) {
-            QMutexLocker lock(&m_mutex);
-            reloadIfNeeded();
-            const QString path = url.toLocalFile();
-            for (Mount &m : m_mounts) {
-                if (path.startsWith(m.local + QLatin1Char('/'))) {
-                    result = overlaysFor(m, path.mid(m.local.size() + 1));
-                    break;
-                }
+        QMutexLocker lock(&m_mutex);
+        reloadIfNeeded();
+        const QStringList result = lookup(url);
+        if (!result.isEmpty()) {
+            if (m_shown.size() > 3000) {
+                m_shown.clear();
             }
+            m_shown.insert(url, result);
         }
         debugLog(url.toString() + QStringLiteral(" -> ") + result.join(QLatin1Char(',')));
         return result;
     }
 
 private:
+    QStringList lookup(const QUrl &url)
+    {
+        if (url.isLocalFile()) {
+            const QString path = url.toLocalFile();
+            for (Mount &m : m_mounts) {
+                if (path.startsWith(m.local + QLatin1Char('/'))) {
+                    return overlaysFor(m, path.mid(m.local.size() + 1));
+                }
+            }
+        }
+        return {};
+    }
+
+    void refresh()
+    {
+        QList<std::pair<QUrl, QStringList>> changed;
+        {
+            QMutexLocker lock(&m_mutex);
+            reloadIfNeeded();
+            for (auto it = m_shown.begin(); it != m_shown.end(); ++it) {
+                const QStringList now = lookup(it.key());
+                if (now != it.value()) {
+                    it.value() = now;
+                    changed.append({it.key(), now});
+                }
+            }
+        }
+        for (const auto &c : changed) {
+            Q_EMIT overlaysChanged(c.first, c.second);
+        }
+    }
+
     QStringList overlaysFor(Mount &m, const QString &rel)
     {
         const QString dir = metaDirFor(m);
         if (!dir.isEmpty()) {
             const QString metaPath = dir + QLatin1Char('/') + rel;
-            const QFileInfo info(metaPath);
+            // rclone can write the metadata of a freed file again from memory, so the data itself must exist.
+            const QString dataPath = rcloneCacheRoot() + QStringLiteral("/vfs/") + QFileInfo(dir).fileName() + QLatin1Char('/') + rel;
+            const QFileInfo info(dataPath);
             if (info.isDir()) {
-                // A folder that exists in the cache metadata has at least one downloaded file inside.
-                return {QStringLiteral("cloudtray-partial")};
+                QDirIterator files(dataPath, QDir::Files | QDir::Hidden, QDirIterator::Subdirectories);
+                return {files.hasNext() ? QStringLiteral("cloudtray-partial") : QStringLiteral("cloudtray-cloud")};
             }
             QFile f(metaPath);
-            if (f.open(QIODevice::ReadOnly)) {
+            if (info.exists() && f.open(QIODevice::ReadOnly)) {
                 const QJsonObject o = QJsonDocument::fromJson(f.readAll()).object();
                 const qint64 size = o.value(QStringLiteral("Size")).toVariant().toLongLong();
                 qint64 have = 0;
@@ -160,6 +198,7 @@ private:
     }
 
     QMutex m_mutex;
+    QHash<QUrl, QStringList> m_shown;
     QList<Mount> m_mounts;
     QDateTime m_stamp;
     qint64 m_checkedAt = 0;

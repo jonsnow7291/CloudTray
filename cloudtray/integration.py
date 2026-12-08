@@ -50,9 +50,10 @@ EMBLEM_DIR = f"{HOME}/.local/share/icons/hicolor/scalable/emblems"
 def write_overlay_map(drives):
     """Tell the Dolphin overlay plugin which folders are rclone mounts."""
     mounts = [{"local": d.local, "remote": d.remote.rstrip(":")} for d in drives if d.mode == "mount"]
+    syncs = [{"local": d.local} for d in drives if d.mode == "sync"]
     os.makedirs(os.path.dirname(OVERLAY_FILE), exist_ok=True)
     with open(OVERLAY_FILE, "w") as f:
-        json.dump({"mounts": mounts}, f)
+        json.dump({"mounts": mounts, "syncs": syncs}, f)
 
 
 def install_emblems():
@@ -62,15 +63,23 @@ def install_emblems():
         shutil.copy(os.path.join(src, name), os.path.join(EMBLEM_DIR, name))
 
 
+MENU_PLUGIN = "/usr/lib/qt6/plugins/kf6/kfileitemaction/cloudtray_menu.so"
+
+
 def install():
-    os.makedirs(MENU_DIR, exist_ok=True)
-    with open(MENU_FILE, "w") as f:
-        f.write(render())
-    os.chmod(MENU_FILE, 0o755)  # KDE only trusts user service menus that are executable
     from . import config
+    if os.path.exists(MENU_PLUGIN):
+        uninstall()  # the plugin provides the menu; the static one would show up in every folder
+        result = MENU_PLUGIN
+    else:
+        os.makedirs(MENU_DIR, exist_ok=True)
+        with open(MENU_FILE, "w") as f:
+            f.write(render())
+        os.chmod(MENU_FILE, 0o755)  # KDE only trusts user service menus that are executable
+        result = MENU_FILE
     install_emblems()
     write_overlay_map(config.load())
-    return MENU_FILE
+    return result
 
 
 def uninstall():

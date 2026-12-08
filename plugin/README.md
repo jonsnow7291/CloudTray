@@ -23,12 +23,15 @@ Requires `g++`, `qt6-base` and `kio` (headers are included in the packages). CMa
 ```
 make                       # builds build/cloudtray_overlay.so
 make test ARGS="/path/in/a/mount/file.pdf"   # loads the plugin and prints its badges for the given paths
-sudo install -Dm755 build/cloudtray_overlay.so /usr/lib/qt6/plugins/kf6/overlayicon/cloudtray_overlay.so
+sudo make install                          # badges and context menu
 cloudtray install-integration               # installs the badge icons and the mount list
 ```
 
 Dolphin only searches the system plugin directory, hence `sudo`. Restart Dolphin afterwards. Badges refresh when the
 folder is reloaded (F5).
+
+The context menu plugin (`cloudtray_menu.so`) shows the CloudTray submenu only inside managed folders. Without
+it, `install-integration` falls back to a static menu that KDE shows everywhere.
 
 ## How Dolphin loads it
 

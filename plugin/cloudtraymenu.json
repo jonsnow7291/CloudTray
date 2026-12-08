@@ -1,0 +1,6 @@
+{
+    "KPlugin": {
+        "Name": "CloudTray",
+        "MimeTypes": ["application/octet-stream", "inode/directory"]
+    }
+}

@@ -1,0 +1,97 @@
+// Dolphin / KDE context menu for CloudTray: only shown for items inside a managed folder.
+#include <KAbstractFileItemActionPlugin>
+#include <KFileItemListProperties>
+#include <KPluginFactory>
+
+#include <QAction>
+#include <QDir>
+#include <QFile>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QLocale>
+#include <QMenu>
+#include <QProcess>
+
+class CloudTrayMenu : public KAbstractFileItemActionPlugin
+{
+    Q_OBJECT
+public:
+    explicit CloudTrayMenu(QObject *parent, const QVariantList &)
+        : KAbstractFileItemActionPlugin(parent)
+    {
+    }
+
+    QList<QAction *> actions(const KFileItemListProperties &props, QWidget *parentWidget) override
+    {
+        QString base = qEnvironmentVariable("XDG_STATE_HOME");
+        if (base.isEmpty()) {
+            base = QDir::homePath() + QStringLiteral("/.local/state");
+        }
+        QFile f(base + QStringLiteral("/cloudtray/overlay.json"));
+        if (!f.open(QIODevice::ReadOnly)) {
+            return {};
+        }
+        const QJsonObject state = QJsonDocument::fromJson(f.readAll()).object();
+
+        QStringList paths;
+        bool allMount = true; // free / download apply to any item of a mount
+        bool allTopFolder = true; // in a sync drive only first-level folders can be freed
+        for (const QUrl &url : props.urlList()) {
+            if (!url.isLocalFile()) {
+                return {};
+            }
+            const QString path = QDir::cleanPath(url.toLocalFile());
+            const QString mount = rootOf(path, state.value(QStringLiteral("mounts")).toArray());
+            const QString sync = rootOf(path, state.value(QStringLiteral("syncs")).toArray());
+            if (mount.isEmpty() && sync.isEmpty()) {
+                return {};
+            }
+            allMount = allMount && !mount.isEmpty();
+            const bool top = !sync.isEmpty() && path != sync && !path.mid(sync.size() + 1).contains(QLatin1Char('/'));
+            allTopFolder = allTopFolder && top && QFileInfo(path).isDir();
+            paths << path;
+        }
+        if (paths.isEmpty()) {
+            return {};
+        }
+
+        const bool es = QLocale().language() == QLocale::Spanish;
+        auto *menu = new QMenu(QStringLiteral("CloudTray"), parentWidget);
+        menu->setIcon(QIcon::fromTheme(QStringLiteral("cloudtray")));
+        auto add = [&](const QString &action, const QString &icon, const QString &text) {
+            QAction *a = menu->addAction(QIcon::fromTheme(icon), text);
+            connect(a, &QAction::triggered, this, [action, paths] {
+                QProcess::startDetached(QDir::homePath() + QStringLiteral("/.local/bin/cloudtray"),
+                                        QStringList{QStringLiteral("action"), action} + paths);
+            });
+        };
+        if (allMount || allTopFolder) {
+            add(QStringLiteral("free"), QStringLiteral("edit-clear-all"),
+                es ? QStringLiteral("Liberar espacio (dejar solo en la nube)") : QStringLiteral("Free up space (keep only in the cloud)"));
+        }
+        if (allMount) {
+            add(QStringLiteral("download"), QStringLiteral("download"),
+                es ? QStringLiteral("Descargar ahora (mantener en caché)") : QStringLiteral("Download now (keep in cache)"));
+        }
+        add(QStringLiteral("show"), QStringLiteral("cloudtray"), es ? QStringLiteral("Abrir en CloudTray") : QStringLiteral("Open in CloudTray"));
+        return {menu->menuAction()};
+    }
+
+private:
+    // The managed folder containing `path` (or equal to it), empty if none.
+    static QString rootOf(const QString &path, const QJsonArray &drives)
+    {
+        for (const QJsonValue &v : drives) {
+            const QString local = QDir::cleanPath(v.toObject().value(QStringLiteral("local")).toString());
+            if (!local.isEmpty() && (path == local || path.startsWith(local + QLatin1Char('/')))) {
+                return local;
+            }
+        }
+        return {};
+    }
+};
+
+K_PLUGIN_CLASS_WITH_JSON(CloudTrayMenu, "cloudtraymenu.json")
+
+#include "cloudtray_menu.moc"

@@ -36,7 +36,7 @@ EN = {
     "n_done": "Sync finished", "n_freed": "Space freed",
     "q_free_title": "Free up space",
     "q_free_body": "Downloaded files of {name} will be removed from this computer. They stay in your "
-                   "drive and are downloaded again when opened.\n\nThe mount restarts (a few seconds). Continue?",
+                   "drive and are downloaded again when opened.\n\nFiles in use or not uploaded yet are kept. Continue?",
     "q_keep": "«{folder}» ({size}) will be downloaded to this computer and kept in sync.\n\nContinue?",
     "q_release": "The copy of «{folder}» will be deleted from this computer to free {size}.\n\n"
                  "Before deleting, it is verified that everything is complete in the cloud, and the folder "
@@ -52,8 +52,8 @@ EN = {
     "failed_with": "Could not complete ({detail})",
     "add_cloud": "Add cloud…",
     "a_not_managed": "{path} is not inside a CloudTray folder",
-    "a_mount_free": "This drive is on demand: downloaded files are removed automatically when the cache "
-                    "fills up, or use «Free up space» in the panel.",
+    "a_freed": "{size} freed. The files are still in the cloud.",
+    "a_kept": "{n} files kept: in use or not uploaded yet.",
     "a_top_level": "Only top-level folders of a synced drive can be freed.",
     "a_working": "Freeing «{folder}»…",
     "a_already_local": "This drive keeps a full local copy; the files are already here.",
@@ -135,7 +135,7 @@ ES = {
     "n_done": "Sincronización completada", "n_freed": "Espacio liberado",
     "q_free_title": "Liberar espacio",
     "q_free_body": "Se quitarán de este equipo los archivos descargados de {name}. Siguen en tu nube y se "
-                   "vuelven a bajar al abrirlos.\n\nSe reinicia el montaje (unos segundos). ¿Continuar?",
+                   "vuelven a bajar al abrirlos.\n\nSe conservan los que estén en uso o sin subir. ¿Continuar?",
     "q_keep": "Se descargará «{folder}» ({size}) a este equipo y se mantendrá sincronizada.\n\n¿Continuar?",
     "q_release": "Se borrará la copia de «{folder}» de este equipo para liberar {size}.\n\n"
                  "Antes de borrar se verifica que todo está completo en la nube, y la carpeta deja de "
@@ -151,8 +151,8 @@ ES = {
     "failed_with": "No se pudo completar ({detail})",
     "add_cloud": "Agregar nube…",
     "a_not_managed": "{path} no está dentro de una carpeta de CloudTray",
-    "a_mount_free": "Esta nube es bajo demanda: los archivos descargados se quitan solos cuando se llena la "
-                    "caché, o usa «Liberar espacio» en el panel.",
+    "a_freed": "{size} liberados. Los archivos siguen en la nube.",
+    "a_kept": "{n} archivos se conservan: en uso o sin subir todavía.",
     "a_top_level": "Solo se pueden liberar carpetas de primer nivel de una nube sincronizada.",
     "a_working": "Liberando «{folder}»…",
     "a_already_local": "Esta nube mantiene una copia local completa; los archivos ya están aquí.",

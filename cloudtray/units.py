@@ -19,7 +19,8 @@ def _fusermount():
 
 
 def mount_args(d):
-    return ["mount", d.remote, d.local, "--vfs-cache-mode", "full", "--vfs-cache-max-size", str(d.cache_bytes),
+    return ["mount", d.remote, d.local, "--vfs-cache-mode", "full", "--vfs-cache-max-size", f"{d.cache_bytes}B",  # without a unit rclone reads KiB
+           
             "--vfs-cache-max-age", "720h", "--vfs-cache-poll-interval", "5m", "--dir-cache-time", "5m",
             "--poll-interval", "30s", "--rc", "--rc-addr", f"unix://{d.rc_socket}", "--rc-no-auth",
             "--log-level", "NOTICE", "--log-file", d.log, *d.rclone_flags]
