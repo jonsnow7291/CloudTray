@@ -368,6 +368,19 @@ def _web_link(d, rel):
     return f"https://drive.google.com/open?id={ident}"
 
 
+def view_on_web(paths, drives):
+    """Open one file or folder of a mount in the browser."""
+    d, rel = drive_for(paths[0], drives)
+    if d is None or d.mode != "mount" or not rel:
+        notify("CloudTray", t("a_not_managed", path=paths[0]), critical=True)
+        return
+    url = _web_link(d, rel)
+    if url:
+        subprocess.Popen(["xdg-open", url], start_new_session=True)
+    else:
+        notify(d.name, t("a_no_link", name=rel[-1]), critical=True)
+
+
 def link(paths, drives, public=False, assume_yes=False):
     """Put the link of one file or folder on the clipboard.
 
@@ -432,6 +445,8 @@ def run(action, paths, assume_yes=False):
         convert(paths, drives)
     elif action == "replace":
         convert(paths, drives, replace=True, assume_yes=assume_yes)
+    elif action == "web":
+        view_on_web(paths, drives)
     elif action == "link":
         link(paths, drives)
     elif action == "share":

@@ -124,7 +124,7 @@ cloudtray remove proton --delete-remote    # also delete the rclone login
 Removing a cloud deletes its systemd units, its entry in `config.toml`, its exclusions, logs and caches. **Files in the
 cloud are never deleted.** The rclone remote is kept unless you ask for `--delete-remote`.
 
-On Google Drive the Dolphin menu has a **Links** submenu with **Copy link (private)** (permissions unchanged) and **Share with anyone who has the
+On Google Drive the menu has **View on the web**. The Dolphin menu has a **Links** submenu with **Copy link (private)** (permissions unchanged) and **Share with anyone who has the
 link**, which asks before making it public.
 
 Use the mount when online and the copy when offline: Dolphin gets an **(offline)** shortcut in its side panel and an

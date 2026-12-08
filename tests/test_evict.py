@@ -132,3 +132,12 @@ class EvictTest(unittest.TestCase):
             actions.link(["/tmp/g/a.pdf"], [d], public=True)
         self.assertEqual(calls, ["lsjson"])
         self.assertEqual(copied, ["https://drive.google.com/open?id=xyz"])
+
+    def test_view_on_web_opens_the_item_without_sharing_it(self):
+        d = config.Drive(name="G", remote="g:", mode="mount", local="/tmp/g")
+        found = mock.Mock(returncode=0, stdout=json.dumps([{"Name": "a.pdf", "ID": "xyz"}]), stderr="")
+        with mock.patch.object(actions, "_rclone", return_value=found) as rclone, \
+                mock.patch.object(actions.subprocess, "Popen") as popen:
+            actions.view_on_web(["/tmp/g/a.pdf"], [d])
+        self.assertEqual(popen.call_args.args[0], ["xdg-open", "https://drive.google.com/open?id=xyz"])
+        self.assertEqual([c.args[1] for c in rclone.call_args_list], ["lsjson"])

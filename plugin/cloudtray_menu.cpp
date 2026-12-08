@@ -124,6 +124,8 @@ public:
         }
         target = menu;
         if (!root.isEmpty() && paths.first() != root) {
+            add(QStringLiteral("web"), QStringLiteral("internet-web-browser"),
+                es ? QStringLiteral("Ver en la web") : QStringLiteral("View on the web"));
             target = menu->addMenu(QIcon::fromTheme(QStringLiteral("document-share")),
                                    es ? QStringLiteral("Enlaces") : QStringLiteral("Links"));
             add(QStringLiteral("link"), QStringLiteral("edit-link"),

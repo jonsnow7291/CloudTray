@@ -26,7 +26,7 @@ def main(argv=None):
     fo.add_argument("action", choices=["keep", "release"])
     fo.add_argument("name")
     ac = sub.add_parser("action", help="file manager action on one or more paths")
-    ac.add_argument("action", choices=["free", "download", "convert", "replace", "link", "share", "offline", "open-offline", "show"])
+    ac.add_argument("action", choices=["free", "download", "convert", "replace", "link", "share", "offline", "open-offline", "web", "show"])
     ac.add_argument("paths", nargs="+")
     ac.add_argument("--yes", action="store_true", help="do not ask for confirmation")
     rm = sub.add_parser("remove", help="stop managing a cloud (files in the cloud are never deleted)")
