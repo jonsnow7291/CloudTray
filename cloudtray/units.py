@@ -35,7 +35,7 @@ def sync_args(d):
 def render_mount(d, rclone=None):
     exe = shlex.join([rclone or _rclone(), *mount_args(d)])
     return f"""[Unit]
-Description=NubeTray: mount {d.name}
+Description=CloudTray: mount {d.name}
 After=network-online.target
 Wants=network-online.target
 
@@ -55,7 +55,7 @@ WantedBy=default.target
 def render_sync(d, rclone=None):
     exe = shlex.join([rclone or _rclone(), "bisync", d.remote, d.local, *sync_args(d), "-v", "--log-file", d.log])
     return f"""[Unit]
-Description=NubeTray: sync {d.name}
+Description=CloudTray: sync {d.name}
 After=network-online.target
 
 [Service]
@@ -66,7 +66,7 @@ ExecStart={exe}
 
 def render_timer(d):
     return f"""[Unit]
-Description=NubeTray: sync {d.name} periodically
+Description=CloudTray: sync {d.name} periodically
 
 [Timer]
 OnStartupSec=3min
@@ -110,7 +110,7 @@ def install(drives, say=print):
             r = _systemctl("enable", "--now", d.mount_unit)
             say(f"{d.name}: mount {'enabled' if r.returncode == 0 else 'FAILED: ' + r.stderr.strip()}")
         else:
-            say(f"{d.name}: run `nubetray first-sync {d.id}` once to download the initial copy "
+            say(f"{d.name}: run `cloudtray first-sync {d.id}` once to download the initial copy "
                 f"and start the timer")
 
 

@@ -1,9 +1,9 @@
-// Dolphin / KDE overlay icons for NubeTray mounts.
+// Dolphin / KDE overlay icons for CloudTray mounts.
 //
-// For files inside an rclone mount managed by NubeTray, shows whether the file is fully downloaded to this
+// For files inside an rclone mount managed by CloudTray, shows whether the file is fully downloaded to this
 // computer, partially downloaded, or only in the cloud. The data comes from rclone's VFS cache metadata
 // (~/.cache/rclone/vfsMeta), which lists the exact byte ranges present, so it is correct on compressed
-// filesystems too. Mount points are read from ~/.local/state/nubetray/overlay.json.
+// filesystems too. Mount points are read from ~/.local/state/cloudtray/overlay.json.
 #include <KOverlayIconPlugin>
 
 #include <QDateTime>
@@ -34,12 +34,12 @@ QString stateFile()
     if (base.isEmpty()) {
         base = QDir::homePath() + QStringLiteral("/.local/state");
     }
-    return base + QStringLiteral("/nubetray/overlay.json");
+    return base + QStringLiteral("/cloudtray/overlay.json");
 }
 
 void debugLog(const QString &line)
 {
-    const QString dir = QDir::homePath() + QStringLiteral("/.local/state/nubetray");
+    const QString dir = QDir::homePath() + QStringLiteral("/.local/state/cloudtray");
     if (!QFile::exists(dir + QStringLiteral("/overlay.debug"))) {
         return;
     }
@@ -61,12 +61,12 @@ QString rcloneCacheRoot()
 
 // Dolphin loads these plugins with QPluginLoader::instance() and casts the root object to KOverlayIconPlugin,
 // so the plugin class itself must be the root object (a KPluginFactory would be silently ignored).
-class NubeTrayOverlay : public KOverlayIconPlugin
+class CloudTrayOverlay : public KOverlayIconPlugin
 {
     Q_OBJECT
-    Q_PLUGIN_METADATA(IID "org.nubetray.OverlayIconPlugin" FILE "nubetrayoverlay.json")
+    Q_PLUGIN_METADATA(IID "org.cloudtray.OverlayIconPlugin" FILE "cloudtrayoverlay.json")
 public:
-    explicit NubeTrayOverlay(QObject *parent = nullptr)
+    explicit CloudTrayOverlay(QObject *parent = nullptr)
         : KOverlayIconPlugin(parent)
     {
     }
@@ -98,7 +98,7 @@ private:
             const QFileInfo info(metaPath);
             if (info.isDir()) {
                 // A folder that exists in the cache metadata has at least one downloaded file inside.
-                return {QStringLiteral("nubetray-partial")};
+                return {QStringLiteral("cloudtray-partial")};
             }
             QFile f(metaPath);
             if (f.open(QIODevice::ReadOnly)) {
@@ -109,12 +109,12 @@ private:
                 for (const QJsonValue &r : ranges) {
                     have += r.toObject().value(QStringLiteral("Size")).toVariant().toLongLong();
                 }
-                return {have >= size ? QStringLiteral("nubetray-local") : QStringLiteral("nubetray-partial")};
+                return {have >= size ? QStringLiteral("cloudtray-local") : QStringLiteral("cloudtray-partial")};
             }
         }
         // Nothing downloaded: a file is cloud-only, a folder has nothing inside on this computer.
         // (A folder cannot be called "complete" without listing the whole cloud, which would hit the network.)
-        return {QStringLiteral("nubetray-cloud")};
+        return {QStringLiteral("cloudtray-cloud")};
     }
 
     QString metaDirFor(Mount &m)
@@ -165,4 +165,4 @@ private:
     qint64 m_checkedAt = 0;
 };
 
-#include "nubetray_overlay.moc"
+#include "cloudtray_overlay.moc"

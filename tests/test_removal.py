@@ -2,7 +2,7 @@ import os
 import tempfile
 import unittest
 
-from nubetray import config, removal
+from cloudtray import config, removal
 
 TOML = """# my comments stay
 [[drive]]

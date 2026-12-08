@@ -2,7 +2,7 @@ import os
 import tempfile
 import unittest
 
-from nubetray import config, units, util
+from cloudtray import config, units, util
 
 
 class SizeTests(unittest.TestCase):
@@ -63,7 +63,7 @@ class ConfigTests(unittest.TestCase):
             drives = config.load(path)
         self.assertEqual([d.mode for d in drives], ["mount", "sync"])
         self.assertEqual(drives[0].id, "gdrive")
-        self.assertEqual(drives[1].timer_unit, "nubetray-proton-sync.timer")
+        self.assertEqual(drives[1].timer_unit, "cloudtray-proton-sync.timer")
         self.assertFalse(drives[0].local.startswith("~"))
 
     def test_invalid_mode(self):

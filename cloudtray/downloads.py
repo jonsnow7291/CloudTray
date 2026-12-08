@@ -97,7 +97,7 @@ def notify(title, body, pct, replace_id=None, final=False):
     """Plasma notification with a progress bar. Returns its id (to update the same notification)."""
     if not shutil.which("notify-send"):
         return None
-    cmd = ["notify-send", "-a", "NubeTray", "-i", "folder-cloud", "-p", "-h", f"int:value:{pct}",
+    cmd = ["notify-send", "-a", "CloudTray", "-i", "folder-cloud", "-p", "-h", f"int:value:{pct}",
            "-t", "4000" if final else "0"]
     if replace_id:
         cmd += ["-r", str(replace_id)]

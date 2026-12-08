@@ -142,7 +142,7 @@ class RemoveMixin:
         dlg = RemoveDialog(self.d, self)
         if dlg.exec() != QDialog.DialogCode.Accepted:
             return
-        args = ["-m", "nubetray", "remove", self.d.id, "--yes"]
+        args = ["-m", "cloudtray", "remove", self.d.id, "--yes"]
         args += ["--delete-local"] if dlg.delete_local() else []
         args += ["--delete-remote"] if dlg.delete_remote() else []
         self.setEnabled(False)
@@ -582,7 +582,7 @@ class SyncPanel(RemoveMixin, QWidget):
 
         p.readyReadStandardOutput.connect(on_out)
         p.finished.connect(on_done)
-        p.start(sys.executable, ["-m", "nubetray", "folder", self.d.id, action, name])
+        p.start(sys.executable, ["-m", "cloudtray", "folder", self.d.id, action, name])
         self.op_proc = p
 
     # ---- state ----
@@ -741,8 +741,8 @@ class Window(QWidget):
     def __init__(self, drives, tray, on_added=None):
         super().__init__()
         self.tray, self.on_added = tray, on_added
-        self.setWindowTitle("NubeTray")
-        self.setWindowIcon(asset_icon("nubetray.svg"))
+        self.setWindowTitle("CloudTray")
+        self.setWindowIcon(asset_icon("cloudtray.svg"))
         self.setMinimumWidth(480)
         lay = QVBoxLayout(self)
         self.panels = []
@@ -784,14 +784,14 @@ class Window(QWidget):
     def update_tray(self):
         states = [p.state for p in self.panels]
         if "active" in states:
-            self.tray.setIcon(QIcon.fromTheme("emblem-synchronizing", asset_icon("nubetray-symbolic.svg")))
+            self.tray.setIcon(QIcon.fromTheme("emblem-synchronizing", asset_icon("cloudtray-symbolic.svg")))
         elif "error" in states:
-            self.tray.setIcon(QIcon.fromTheme("dialog-warning", asset_icon("nubetray-symbolic.svg")))
+            self.tray.setIcon(QIcon.fromTheme("dialog-warning", asset_icon("cloudtray-symbolic.svg")))
         elif states and all(s == "paused" for s in states):
-            self.tray.setIcon(QIcon.fromTheme("media-playback-pause", asset_icon("nubetray-symbolic.svg")))
+            self.tray.setIcon(QIcon.fromTheme("media-playback-pause", asset_icon("cloudtray-symbolic.svg")))
         else:
-            self.tray.setIcon(asset_icon("nubetray-symbolic.svg"))
-        self.tray.setToolTip("\n".join(f"{p.d.name}: {p.summary()}" for p in self.panels) or "NubeTray")
+            self.tray.setIcon(asset_icon("cloudtray-symbolic.svg"))
+        self.tray.setToolTip("\n".join(f"{p.d.name}: {p.summary()}" for p in self.panels) or "CloudTray")
 
     def closeEvent(self, ev):
         ev.ignore()
@@ -803,21 +803,21 @@ def main():
         return 0  # already running: it brings its window to the front
     app = QApplication(sys.argv)
     app.setQuitOnLastWindowClosed(False)
-    app.setApplicationName("NubeTray")
-    app.setDesktopFileName("nubetray")
-    app.setWindowIcon(asset_icon("nubetray.svg"))
+    app.setApplicationName("CloudTray")
+    app.setDesktopFileName("cloudtray")
+    app.setWindowIcon(asset_icon("cloudtray.svg"))
     try:
         from . import integration
         integration.write_overlay_map(config.load())
     except OSError:
         pass
     listener = ipc.Listener()
-    tray = QSystemTrayIcon(asset_icon("nubetray-symbolic.svg"))
+    tray = QSystemTrayIcon(asset_icon("cloudtray-symbolic.svg"))
 
     def restart():
         listener.server.close()
         tray.hide()
-        os.execv(sys.executable, [sys.executable, "-m", "nubetray"])
+        os.execv(sys.executable, [sys.executable, "-m", "cloudtray"])
 
     win = Window(config.load(), tray, on_added=restart)
 

@@ -1,4 +1,4 @@
-# NubeTray
+# CloudTray
 
 A small system tray panel for [rclone](https://rclone.org) on Linux. It manages cloud drives in two ways and shows
 their state in one window:
@@ -17,7 +17,7 @@ Written for Google Drive and Proton Drive, but any rclone remote that supports m
   the cache with one click.
 - Sync drives: last and next run, local size, account usage, recent changes (↑ uploaded, ↓ downloaded, 🗑 deleted),
   pause / resume, change the interval, sync now.
-- Per-folder **keep on this computer / cloud-only** toggle. Before a folder is removed locally, NubeTray uploads
+- Per-folder **keep on this computer / cloud-only** toggle. Before a folder is removed locally, CloudTray uploads
   pending changes and verifies that everything is in the cloud.
 - Mount drives show **download progress**: a Transfers section in the panel (file, progress bar, speed, time left) and,
   for transfers that last more than a couple of seconds, a desktop notification with a progress bar. The data comes from
@@ -50,27 +50,27 @@ An Arch package recipe is in `packaging/PKGBUILD`.
    [docs/google-client-id.md](docs/google-client-id.md).
 2. Write the example config and edit it:
    ```
-   nubetray init
-   $EDITOR ~/.config/nubetray/config.toml
+   cloudtray init
+   $EDITOR ~/.config/cloudtray/config.toml
    ```
 3. Install the systemd units. Mount drives start right away:
    ```
-   nubetray install-units
+   cloudtray install-units
    ```
 4. For each `sync` drive, download the initial copy once (this also starts its timer):
    ```
-   nubetray first-sync proton
+   cloudtray first-sync proton
    ```
-5. Start the tray (add `packaging/nubetray.desktop` to your autostart to launch it at login):
+5. Start the tray (add `packaging/cloudtray.desktop` to your autostart to launch it at login):
    ```
-   nubetray
+   cloudtray
    ```
 
 A mount drive's local folder must be empty before mounting.
 
 ## Configuration
 
-`~/.config/nubetray/config.toml`, one `[[drive]]` table per cloud:
+`~/.config/cloudtray/config.toml`, one `[[drive]]` table per cloud:
 
 | Key | Applies to | Meaning |
 |---|---|---|
@@ -86,7 +86,7 @@ A mount drive's local folder must be empty before mounting.
 | `compare` | sync | `--compare` value for bisync (default `size,modtime`) |
 | `max_delete` | sync | Abort if a run would delete more than this % |
 
-Units are generated from this file; after editing it run `nubetray install-units` again.
+Units are generated from this file; after editing it run `cloudtray install-units` again.
 
 ## Cloud-only folders
 
@@ -94,18 +94,18 @@ For a sync drive, deleting a file in the local folder also deletes it in the clo
 from the cloud, untick the folder in the panel, or:
 
 ```
-nubetray folder proton release "Folder name"   # remove the local copy, keep it in the cloud
-nubetray folder proton keep    "Folder name"   # download it again and keep it in sync
+cloudtray folder proton release "Folder name"   # remove the local copy, keep it in the cloud
+cloudtray folder proton keep    "Folder name"   # download it again and keep it in sync
 ```
 
-Excluded folders are listed in `~/.config/nubetray/<drive>.filters`. Changing the exclusions makes bisync rebuild its
-baseline (`--resync`); NubeTray does this for you.
+Excluded folders are listed in `~/.config/cloudtray/<drive>.filters`. Changing the exclusions makes bisync rebuild its
+baseline (`--resync`); CloudTray does this for you.
 
 Only top-level folders can be toggled. Files at the root of the drive are always kept locally.
 
 ## Dolphin badges (KDE)
 
-`nubetray install-integration` adds a **NubeTray** submenu to Dolphin's context menu. An optional plugin adds badges that
+`cloudtray install-integration` adds a **CloudTray** submenu to Dolphin's context menu. An optional plugin adds badges that
 show whether each file of a mount is downloaded, partial or cloud-only; see [plugin/README.md](plugin/README.md).
 
 ## Removing a cloud
@@ -113,9 +113,9 @@ show whether each file of a mount is downloaded, partial or cloud-only; see [plu
 From the panel: open the cloud's tab and use **Remove this cloud…**. Or from a terminal:
 
 ```
-nubetray remove proton                    # stop managing it, keep the local copy
-nubetray remove proton --delete-local     # also delete the local copy (pending changes are uploaded first)
-nubetray remove proton --delete-remote    # also delete the rclone login
+cloudtray remove proton                    # stop managing it, keep the local copy
+cloudtray remove proton --delete-local     # also delete the local copy (pending changes are uploaded first)
+cloudtray remove proton --delete-remote    # also delete the rclone login
 ```
 
 Removing a cloud deletes its systemd units, its entry in `config.toml`, its exclusions, logs and caches. **Files in the
@@ -134,10 +134,10 @@ cloud are never deleted.** The rclone remote is kept unless you ask for `--delet
 
 ```
 python -m unittest discover -s tests
-python -m nubetray            # run from the source tree
+python -m cloudtray            # run from the source tree
 ```
 
-Set `NUBETRAY_CONFIG_DIR`, `NUBETRAY_STATE_DIR` and `NUBETRAY_CACHE_DIR` to try it without touching your real setup.
+Set `CLOUDTRAY_CONFIG_DIR`, `CLOUDTRAY_STATE_DIR` and `CLOUDTRAY_CACHE_DIR` to try it without touching your real setup.
 
 ## Contributing
 
@@ -145,7 +145,7 @@ Fork the repository and open a pull request. Setup and rules: [CONTRIBUTING.md](
 
 ## Disclaimer
 
-NubeTray is an independent project. It is not affiliated with or endorsed by Google, Proton or the rclone project.
+CloudTray is an independent project. It is not affiliated with or endorsed by Google, Proton or the rclone project.
 Product names are trademarks of their respective owners and are used only to describe compatibility.
 
 ## License

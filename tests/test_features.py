@@ -2,7 +2,7 @@ import os
 import tempfile
 import unittest
 
-from nubetray import actions, config, integration, wizard
+from cloudtray import actions, config, integration, wizard
 
 
 def drives():
@@ -66,7 +66,7 @@ class WizardHelpersTests(unittest.TestCase):
 class IntegrationTests(unittest.TestCase):
     def test_menu_text(self):
         text = integration.render()
-        self.assertIn("X-KDE-Submenu=NubeTray", text)
+        self.assertIn("X-KDE-Submenu=CloudTray", text)
         self.assertIn("action free %F", text)
         self.assertIn("Name[es]=", text)
 

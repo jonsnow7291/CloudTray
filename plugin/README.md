@@ -1,6 +1,6 @@
 # Dolphin overlay plugin
 
-Shows a small badge on files and folders inside NubeTray mounts:
+Shows a small badge on files and folders inside CloudTray mounts:
 
 | Badge | On a file | On a folder |
 |---|---|---|
@@ -8,7 +8,7 @@ Shows a small badge on files and folders inside NubeTray mounts:
 | blue half circle | partially downloaded | at least one file inside is downloaded |
 | grey cloud | only in the cloud, downloaded when opened | nothing inside is downloaded |
 
-Items outside NubeTray mounts get no badge. Sync drives are not marked: everything inside them is local.
+Items outside CloudTray mounts get no badge. Sync drives are not marked: everything inside them is local.
 
 A folder is never marked "complete": that would require listing the whole cloud, which uses the network and could
 freeze the file manager. Folder badges only use what is already in the cache.
@@ -21,10 +21,10 @@ correct on compressed filesystems (btrfs with compression, for example).
 Requires `g++`, `qt6-base` and `kio` (headers are included in the packages). CMake is not needed.
 
 ```
-make                       # builds build/nubetray_overlay.so
+make                       # builds build/cloudtray_overlay.so
 make test ARGS="/path/in/a/mount/file.pdf"   # loads the plugin and prints its badges for the given paths
-sudo install -Dm755 build/nubetray_overlay.so /usr/lib/qt6/plugins/kf6/overlayicon/nubetray_overlay.so
-nubetray install-integration               # installs the badge icons and the mount list
+sudo install -Dm755 build/cloudtray_overlay.so /usr/lib/qt6/plugins/kf6/overlayicon/cloudtray_overlay.so
+cloudtray install-integration               # installs the badge icons and the mount list
 ```
 
 Dolphin only searches the system plugin directory, hence `sudo`. Restart Dolphin afterwards. Badges refresh when the
@@ -37,8 +37,8 @@ Dolphin discovers plugins in `kf6/overlayicon` with `KPluginMetaData::findPlugin
 object (`Q_PLUGIN_METADATA(IID ... FILE ...)`). A plugin packaged with `K_PLUGIN_CLASS_WITH_JSON` (a `KPluginFactory`)
 is loaded into memory but silently ignored. `make test` loads the plugin the same way Dolphin does.
 
-To log every query, create `~/.local/state/nubetray/overlay.debug`; the plugin then writes
-`~/.local/state/nubetray/overlay-debug.log`. Delete the file to turn it off.
+To log every query, create `~/.local/state/cloudtray/overlay.debug`; the plugin then writes
+`~/.local/state/cloudtray/overlay-debug.log`. Delete the file to turn it off.
 
 The plugin is loaded by every KDE application that lists files, so it keeps to cheap local lookups and never uses the
-network. Remove it with `sudo rm /usr/lib/qt6/plugins/kf6/overlayicon/nubetray_overlay.so`.
+network. Remove it with `sudo rm /usr/lib/qt6/plugins/kf6/overlayicon/cloudtray_overlay.so`.

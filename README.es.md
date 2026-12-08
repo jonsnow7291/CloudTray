@@ -1,4 +1,4 @@
-# NubeTray
+# CloudTray
 
 Un panel de bandeja del sistema para [rclone](https://rclone.org) en Linux. Gestiona nubes de dos formas y muestra su
 estado en una sola ventana:
@@ -50,27 +50,27 @@ En `packaging/PKGBUILD` hay una receta de paquete para Arch.
    [docs/google-client-id.md](docs/google-client-id.md).
 2. Genera el archivo de ejemplo y edítalo:
    ```
-   nubetray init
-   $EDITOR ~/.config/nubetray/config.toml
+   cloudtray init
+   $EDITOR ~/.config/cloudtray/config.toml
    ```
 3. Instala las unidades de systemd. Los montajes arrancan al momento:
    ```
-   nubetray install-units
+   cloudtray install-units
    ```
 4. Para cada nube en modo `sync`, descarga la copia inicial una vez (también activa su temporizador):
    ```
-   nubetray first-sync proton
+   cloudtray first-sync proton
    ```
-5. Abre la bandeja (añade `packaging/nubetray.desktop` a tu autoinicio para que arranque con la sesión):
+5. Abre la bandeja (añade `packaging/cloudtray.desktop` a tu autoinicio para que arranque con la sesión):
    ```
-   nubetray
+   cloudtray
    ```
 
 La carpeta local de un montaje debe estar vacía antes de montar.
 
 ## Configuración
 
-`~/.config/nubetray/config.toml`, una tabla `[[drive]]` por nube:
+`~/.config/cloudtray/config.toml`, una tabla `[[drive]]` por nube:
 
 | Clave | Aplica a | Significado |
 |---|---|---|
@@ -86,7 +86,7 @@ La carpeta local de un montaje debe estar vacía antes de montar.
 | `compare` | sync | Valor de `--compare` para bisync (por defecto `size,modtime`) |
 | `max_delete` | sync | Detener si una pasada borraría más de este % |
 
-Las unidades se generan a partir de este archivo; tras editarlo, ejecuta de nuevo `nubetray install-units`.
+Las unidades se generan a partir de este archivo; tras editarlo, ejecuta de nuevo `cloudtray install-units`.
 
 ## Carpetas solo en la nube
 
@@ -94,18 +94,18 @@ En una sincronización, borrar un archivo de la carpeta local también lo borra 
 borrar de la nube, desmarca la carpeta en el panel, o:
 
 ```
-nubetray folder proton release "Nombre de la carpeta"   # quita la copia local y la deja en la nube
-nubetray folder proton keep    "Nombre de la carpeta"   # la vuelve a descargar y sincronizar
+cloudtray folder proton release "Nombre de la carpeta"   # quita la copia local y la deja en la nube
+cloudtray folder proton keep    "Nombre de la carpeta"   # la vuelve a descargar y sincronizar
 ```
 
-Las carpetas excluidas se guardan en `~/.config/nubetray/<nube>.filters`. Cambiar las exclusiones obliga a bisync a
-rehacer su base (`--resync`); NubeTray lo hace por ti.
+Las carpetas excluidas se guardan en `~/.config/cloudtray/<nube>.filters`. Cambiar las exclusiones obliga a bisync a
+rehacer su base (`--resync`); CloudTray lo hace por ti.
 
 Solo se pueden alternar carpetas de primer nivel. Los archivos sueltos en la raíz siempre se mantienen en local.
 
 ## Iconos en Dolphin (KDE)
 
-`nubetray install-integration` agrega un submenú **NubeTray** al menú contextual de Dolphin. Un plugin opcional agrega
+`cloudtray install-integration` agrega un submenú **CloudTray** al menú contextual de Dolphin. Un plugin opcional agrega
 iconos que indican si cada archivo de un montaje está descargado, a medias o solo en la nube; ver
 [plugin/README.md](plugin/README.md).
 
@@ -114,9 +114,9 @@ iconos que indican si cada archivo de un montaje está descargado, a medias o so
 Desde el panel: abre la pestaña de la nube y usa **Quitar esta nube…**. O desde una terminal:
 
 ```
-nubetray remove proton                    # deja de gestionarla y conserva la copia local
-nubetray remove proton --delete-local     # borra también la copia local (antes sube lo pendiente)
-nubetray remove proton --delete-remote    # borra también el inicio de sesión de rclone
+cloudtray remove proton                    # deja de gestionarla y conserva la copia local
+cloudtray remove proton --delete-local     # borra también la copia local (antes sube lo pendiente)
+cloudtray remove proton --delete-remote    # borra también el inicio de sesión de rclone
 ```
 
 Quitar una nube elimina sus unidades de systemd, su entrada en `config.toml`, sus exclusiones, registros y cachés.
@@ -135,10 +135,10 @@ Quitar una nube elimina sus unidades de systemd, su entrada en `config.toml`, su
 
 ```
 python -m unittest discover -s tests
-python -m nubetray            # ejecutar desde el código fuente
+python -m cloudtray            # ejecutar desde el código fuente
 ```
 
-Define `NUBETRAY_CONFIG_DIR`, `NUBETRAY_STATE_DIR` y `NUBETRAY_CACHE_DIR` para probarlo sin tocar tu configuración real.
+Define `CLOUDTRAY_CONFIG_DIR`, `CLOUDTRAY_STATE_DIR` y `CLOUDTRAY_CACHE_DIR` para probarlo sin tocar tu configuración real.
 
 ## Contribuir
 
@@ -146,7 +146,7 @@ Haz un fork del repositorio y abre un pull request. Preparación y reglas: [CONT
 
 ## Aviso
 
-NubeTray es un proyecto independiente. No está afiliado ni respaldado por Google, Proton ni el proyecto rclone. Los
+CloudTray es un proyecto independiente. No está afiliado ni respaldado por Google, Proton ni el proyecto rclone. Los
 nombres de producto son marcas de sus respectivos dueños y se usan solo para describir la compatibilidad.
 
 ## Licencia

@@ -1,4 +1,4 @@
-"""Actions triggered from the file manager (`nubetray action ...`)."""
+"""Actions triggered from the file manager (`cloudtray action ...`)."""
 import os
 import shutil
 import subprocess
@@ -27,7 +27,7 @@ def drive_for(path, drives):
 
 def notify(title, body="", critical=False):
     if shutil.which("notify-send"):
-        subprocess.run(["notify-send", "-a", "NubeTray", "-i", "folder-cloud",
+        subprocess.run(["notify-send", "-a", "CloudTray", "-i", "folder-cloud",
                         "-u", "critical" if critical else "normal", title, body])
     else:
         print(f"{title}: {body}", file=sys.stderr)
@@ -45,7 +45,7 @@ def free(paths, drives, assume_yes=False):
     for path in paths:
         d, rel = drive_for(path, drives)
         if d is None:
-            notify("NubeTray", t("a_not_managed", path=path), critical=True)
+            notify("CloudTray", t("a_not_managed", path=path), critical=True)
             continue
         if d.mode == "mount":
             notify(d.name, t("a_mount_free"))
@@ -71,7 +71,7 @@ def download(paths, drives):
     for path in paths:
         d, _rel = drive_for(path, drives)
         if d is None:
-            notify("NubeTray", t("a_not_managed", path=path), critical=True)
+            notify("CloudTray", t("a_not_managed", path=path), critical=True)
             continue
         if d.mode != "mount":
             notify(d.name, t("a_already_local"))
@@ -106,7 +106,7 @@ def show(paths, drives):
             break
     msg = f"show:{drive.id}" if drive else "show"
     if not ipc.send(msg):
-        subprocess.Popen([sys.executable, "-m", "nubetray"], start_new_session=True,
+        subprocess.Popen([sys.executable, "-m", "cloudtray"], start_new_session=True,
                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 

@@ -1,4 +1,4 @@
-"""Configuration: ~/.config/nubetray/config.toml"""
+"""Configuration: ~/.config/cloudtray/config.toml"""
 import json
 import os
 import re
@@ -6,15 +6,15 @@ import tomllib
 from dataclasses import dataclass, field
 
 HOME = os.path.expanduser("~")
-CONFIG_DIR = os.environ.get("NUBETRAY_CONFIG_DIR", f"{HOME}/.config/nubetray")
-STATE_DIR = os.environ.get("NUBETRAY_STATE_DIR", f"{HOME}/.local/state/nubetray")
-CACHE_DIR = os.environ.get("NUBETRAY_CACHE_DIR", f"{HOME}/.cache/nubetray")
+CONFIG_DIR = os.environ.get("CLOUDTRAY_CONFIG_DIR", f"{HOME}/.config/cloudtray")
+STATE_DIR = os.environ.get("CLOUDTRAY_STATE_DIR", f"{HOME}/.local/state/cloudtray")
+CACHE_DIR = os.environ.get("CLOUDTRAY_CACHE_DIR", f"{HOME}/.cache/cloudtray")
 RCLONE_CACHE = f"{HOME}/.cache/rclone"
 SYSTEMD_DIR = f"{HOME}/.config/systemd/user"
 CONFIG_FILE = f"{CONFIG_DIR}/config.toml"
 
 EXAMPLE = """\
-# NubeTray configuration. One [[drive]] block per cloud.
+# CloudTray configuration. One [[drive]] block per cloud.
 # The remote must already exist in rclone (run `rclone config`).
 
 [[drive]]
@@ -89,7 +89,7 @@ class Drive:
     def rc_socket(self):
         """Unix socket of the mount's remote-control API, inside the user-only runtime directory."""
         runtime = os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}"
-        return f"{runtime}/nubetray-{self.id}.sock"
+        return f"{runtime}/cloudtray-{self.id}.sock"
 
     @property
     def cache_bytes(self):
@@ -97,15 +97,15 @@ class Drive:
 
     @property
     def mount_unit(self):
-        return f"nubetray-{self.id}-mount.service"
+        return f"cloudtray-{self.id}-mount.service"
 
     @property
     def sync_unit(self):
-        return f"nubetray-{self.id}-sync.service"
+        return f"cloudtray-{self.id}-sync.service"
 
     @property
     def timer_unit(self):
-        return f"nubetray-{self.id}-sync.timer"
+        return f"cloudtray-{self.id}-sync.timer"
 
     @property
     def main_unit(self):

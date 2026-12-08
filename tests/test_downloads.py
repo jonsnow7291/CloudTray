@@ -6,7 +6,7 @@ import tempfile
 import threading
 import unittest
 
-from nubetray import config, downloads
+from cloudtray import config, downloads
 
 
 def row(name, size, pct, speed=1_000_000, eta=5):

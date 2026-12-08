@@ -7,7 +7,7 @@ import unittest
 
 from PyQt6.QtCore import QCoreApplication, QEventLoop, QTimer
 
-from nubetray import rcloneconfig
+from cloudtray import rcloneconfig
 
 STUB = r'''#!/usr/bin/env python3
 import json, os, sys

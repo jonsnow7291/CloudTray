@@ -13,7 +13,7 @@ def _find(drives, ident):
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(prog="nubetray", description="Tray panel for rclone mounts and syncs")
+    ap = argparse.ArgumentParser(prog="cloudtray", description="Tray panel for rclone mounts and syncs")
     ap.add_argument("--version", action="version", version=__version__)
     sub = ap.add_subparsers(dest="cmd")
     sub.add_parser("init", help="write an example config file")
@@ -34,7 +34,7 @@ def main(argv=None):
     rm.add_argument("--delete-local", action="store_true", help="also delete the local copy / mount folder")
     rm.add_argument("--delete-remote", action="store_true", help="also delete the rclone remote (the login)")
     rm.add_argument("--yes", action="store_true", help="do not ask for confirmation")
-    sub.add_parser("install-integration", help="add the NubeTray submenu to Dolphin / KDE")
+    sub.add_parser("install-integration", help="add the CloudTray submenu to Dolphin / KDE")
     sub.add_parser("uninstall-integration", help="remove the Dolphin / KDE submenu")
     args = ap.parse_args(argv)
 
@@ -44,7 +44,7 @@ def main(argv=None):
     elif args.cmd == "remove":
         from . import removal
         d = _find(config.load(), args.drive)
-        if not args.yes and input(f"Remove {d.name} from NubeTray? Files in the cloud are kept. [y/N] ").lower() != "y":
+        if not args.yes and input(f"Remove {d.name} from CloudTray? Files in the cloud are kept. [y/N] ").lower() != "y":
             return 1
         try:
             removal.remove(d, args.delete_local, args.delete_remote, say=lambda m: print(m, flush=True))

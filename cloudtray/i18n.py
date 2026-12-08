@@ -48,10 +48,10 @@ EN = {
     "f_kept": "Done: «{folder}» is on this computer and kept in sync.",
     "f_busy": "Another operation is running", "f_missing": "The folder does not exist locally",
     "f_space": "Not enough free space", "f_bad": "Invalid folder name",
-    "no_drives": "No drives configured.\nRun «nubetray init» and edit ~/.config/nubetray/config.toml.",
+    "no_drives": "No drives configured.\nRun «cloudtray init» and edit ~/.config/cloudtray/config.toml.",
     "failed_with": "Could not complete ({detail})",
     "add_cloud": "Add cloud…",
-    "a_not_managed": "{path} is not inside a NubeTray folder",
+    "a_not_managed": "{path} is not inside a CloudTray folder",
     "a_mount_free": "This drive is on demand: downloaded files are removed automatically when the cache "
                     "fills up, or use «Free up space» in the panel.",
     "a_top_level": "Only top-level folders of a synced drive can be freed.",
@@ -71,7 +71,7 @@ EN = {
     "w_open_guide": "Open the guide", "w_open_console": "Open Google Cloud Console",
     "w_err_required": "Fill in all the fields.",
     "w_err_folder_empty": "The folder for an on-demand mount must be empty: {path}",
-    "w_err_exists": "{remote} is already configured in NubeTray.",
+    "w_err_exists": "{remote} is already configured in CloudTray.",
     "w_options": "Options", "w_name": "Name shown", "w_folder": "Local folder", "w_browse": "Browse…",
     "w_mode": "How do you want to use it?", "w_mode_mount_t": "On demand", "w_mode_sync_t": "Two-way sync",
     "w_mode_mount": "Recommended for big drives: files are downloaded when you open them, "
@@ -80,12 +80,12 @@ EN = {
     "w_cache": "Cache size", "w_interval": "Sync every",
     "w_install": "Installing", "w_installing": "Setting everything up…",
     "w_first_sync": "Downloading the initial copy (this can take a while)…",
-    "w_done": "Done. NubeTray restarts to show the new cloud.",
+    "w_done": "Done. CloudTray restarts to show the new cloud.",
     "transfers": "Transfers in progress", "downloading": "Downloading…", "tip_downloading": "downloading…",
     "n_dl_title": "Downloading {name}", "n_dl_done": "Downloaded: {name}", "eta_s": "{n} s left",
     "eta_m": "{n} min left", "per_second": "{size}/s",
     "r_button": "Remove this cloud…", "r_title": "Remove {name}",
-    "r_body": "NubeTray will stop managing this cloud: its services, settings and caches are removed. "
+    "r_body": "CloudTray will stop managing this cloud: its services, settings and caches are removed. "
               "The files in the cloud are NOT deleted.",
     "r_delete_local": "Also delete the local copy", "r_delete_local_hint": "In {path}. The copy in the cloud stays.",
     "r_disconnect": "Also disconnect the account from rclone", "r_disconnect_hint": "You would have to log in again to add it back.",
@@ -147,10 +147,10 @@ ES = {
     "f_kept": "Listo: «{folder}» está en este equipo y se mantiene sincronizada.",
     "f_busy": "Hay otra operación en curso", "f_missing": "La carpeta no existe en este equipo",
     "f_space": "No hay espacio suficiente", "f_bad": "Nombre de carpeta no válido",
-    "no_drives": "No hay nubes configuradas.\nEjecuta «nubetray init» y edita ~/.config/nubetray/config.toml.",
+    "no_drives": "No hay nubes configuradas.\nEjecuta «cloudtray init» y edita ~/.config/cloudtray/config.toml.",
     "failed_with": "No se pudo completar ({detail})",
     "add_cloud": "Agregar nube…",
-    "a_not_managed": "{path} no está dentro de una carpeta de NubeTray",
+    "a_not_managed": "{path} no está dentro de una carpeta de CloudTray",
     "a_mount_free": "Esta nube es bajo demanda: los archivos descargados se quitan solos cuando se llena la "
                     "caché, o usa «Liberar espacio» en el panel.",
     "a_top_level": "Solo se pueden liberar carpetas de primer nivel de una nube sincronizada.",
@@ -170,7 +170,7 @@ ES = {
     "w_open_guide": "Abrir la guía", "w_open_console": "Abrir Google Cloud Console",
     "w_err_required": "Completa todos los campos.",
     "w_err_folder_empty": "La carpeta de un montaje bajo demanda debe estar vacía: {path}",
-    "w_err_exists": "{remote} ya está configurado en NubeTray.",
+    "w_err_exists": "{remote} ya está configurado en CloudTray.",
     "w_options": "Opciones", "w_name": "Nombre a mostrar", "w_folder": "Carpeta local", "w_browse": "Examinar…",
     "w_mode": "¿Cómo quieres usarla?", "w_mode_mount_t": "Bajo demanda", "w_mode_sync_t": "Sincronización en dos sentidos",
     "w_mode_mount": "Recomendado para nubes grandes: los archivos se descargan al abrirlos, "
@@ -180,12 +180,12 @@ ES = {
     "w_cache": "Tamaño de la caché", "w_interval": "Sincronizar cada",
     "w_install": "Instalando", "w_installing": "Configurando todo…",
     "w_first_sync": "Descargando la copia inicial (puede tardar)…",
-    "w_done": "Listo. NubeTray se reinicia para mostrar la nueva nube.",
+    "w_done": "Listo. CloudTray se reinicia para mostrar la nueva nube.",
     "transfers": "Transferencias en curso", "downloading": "Descargando…", "tip_downloading": "descargando…",
     "n_dl_title": "Descargando {name}", "n_dl_done": "Descargado: {name}", "eta_s": "faltan {n} s",
     "eta_m": "faltan {n} min", "per_second": "{size}/s",
     "r_button": "Quitar esta nube…", "r_title": "Quitar {name}",
-    "r_body": "NubeTray dejará de gestionar esta nube: se eliminan sus servicios, ajustes y cachés. "
+    "r_body": "CloudTray dejará de gestionar esta nube: se eliminan sus servicios, ajustes y cachés. "
               "Los archivos que están en la nube NO se borran.",
     "r_delete_local": "Borrar también la copia local", "r_delete_local_hint": "En {path}. La copia en la nube se queda.",
     "r_disconnect": "Desconectar también la cuenta de rclone", "r_disconnect_hint": "Tendrías que iniciar sesión otra vez para volver a agregarla.",

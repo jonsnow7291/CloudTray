@@ -1,4 +1,4 @@
-"""Dolphin / KDE service menu ("NubeTray" submenu in the context menu)."""
+"""Dolphin / KDE service menu ("CloudTray" submenu in the context menu)."""
 import json
 import os
 import shlex
@@ -8,37 +8,37 @@ import sys
 from .config import HOME, STATE_DIR
 
 MENU_DIR = f"{HOME}/.local/share/kio/servicemenus"
-MENU_FILE = f"{MENU_DIR}/nubetray.desktop"
-ICON = os.path.join(os.path.dirname(__file__), "assets", "nubetray.svg")
+MENU_FILE = f"{MENU_DIR}/cloudtray.desktop"
+ICON = os.path.join(os.path.dirname(__file__), "assets", "cloudtray.svg")
 
 
 def render():
-    base = shlex.join([sys.executable, "-m", "nubetray"])
+    base = shlex.join([sys.executable, "-m", "cloudtray"])
     return f"""[Desktop Entry]
 Type=Service
-Name=NubeTray
-Icon=nubetray
+Name=CloudTray
+Icon=cloudtray
 MimeType=inode/directory;application/octet-stream;
-X-KDE-Submenu=NubeTray
+X-KDE-Submenu=CloudTray
 X-KDE-Priority=TopLevel
-Actions=nubetray-show;nubetray-free;nubetray-download
+Actions=cloudtray-show;cloudtray-free;cloudtray-download
 
-[Desktop Action nubetray-free]
+[Desktop Action cloudtray-free]
 Name=Free up space (keep only in the cloud)
 Name[es]=Liberar espacio (dejar solo en la nube)
 Icon=edit-clear-all
 Exec={base} action free %F
 
-[Desktop Action nubetray-download]
+[Desktop Action cloudtray-download]
 Name=Download now (keep in cache)
 Name[es]=Descargar ahora (mantener en caché)
 Icon=download
 Exec={base} action download %F
 
-[Desktop Action nubetray-show]
-Name=Open in NubeTray
-Name[es]=Abrir en NubeTray
-Icon=nubetray
+[Desktop Action cloudtray-show]
+Name=Open in CloudTray
+Name[es]=Abrir en CloudTray
+Icon=cloudtray
 Exec={base} action show %F
 """
 

@@ -18,10 +18,10 @@ Se aceptan issues y pull requests en español o en inglés.
 3. Run the tests and the app. / Ejecuta las pruebas y la aplicación.
    ```
    python -m unittest discover -s tests
-   python -m nubetray
+   python -m cloudtray
    ```
 
-To avoid touching your real configuration, set `NUBETRAY_CONFIG_DIR`, `NUBETRAY_STATE_DIR` and `NUBETRAY_CACHE_DIR`
+To avoid touching your real configuration, set `CLOUDTRAY_CONFIG_DIR`, `CLOUDTRAY_STATE_DIR` and `CLOUDTRAY_CACHE_DIR`
 to temporary folders, and do not run `install-units` while testing.
 
 Para no tocar tu configuración real, apunta esas tres variables a carpetas temporales y no ejecutes `install-units`
@@ -36,7 +36,7 @@ The optional Dolphin plugin (C++) is documented in [plugin/README.md](plugin/REA
 3. Run the tests. / Ejecuta las pruebas.
 4. Push the branch and open a pull request against `main`. / Sube la rama y abre un pull request hacia `main`.
 
-UI texts live in `nubetray/i18n.py`: add both English and Spanish. / Los textos van en ambos idiomas.
+UI texts live in `cloudtray/i18n.py`: add both English and Spanish. / Los textos van en ambos idiomas.
 
 **Never commit** `rclone.conf`, tokens, client secrets, logs or your `config.toml`.
 **Nunca subas** `rclone.conf`, tokens, secretos, registros ni tu `config.toml`.

@@ -1,9 +1,9 @@
 [Desktop Entry]
 Type=Application
-Name=NubeTray
+Name=CloudTray
 Comment=Status panel for rclone mounts and syncs
-Exec=nubetray
-Icon=nubetray
+Exec=cloudtray
+Icon=cloudtray
 Terminal=false
 Categories=Network;FileTransfer;
-StartupWMClass=nubetray
+StartupWMClass=cloudtray

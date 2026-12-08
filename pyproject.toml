@@ -3,7 +3,7 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "nubetray"
+name = "cloudtray"
 version = "0.1.0"
 description = "System tray panel for rclone: on-demand mounts and two-way syncs with per-folder control"
 readme = "README.md"
@@ -19,10 +19,10 @@ classifiers = [
 ]
 
 [project.scripts]
-nubetray = "nubetray.__main__:main"
+cloudtray = "cloudtray.__main__:main"
 
 [tool.setuptools]
-packages = ["nubetray"]
+packages = ["cloudtray"]
 
 [tool.setuptools.package-data]
-nubetray = ["assets/*.svg", "assets/emblems/*.svg"]
+cloudtray = ["assets/*.svg", "assets/emblems/*.svg"]

@@ -1,4 +1,4 @@
-"""Setup wizard: connect a cloud with rclone and configure how NubeTray manages it."""
+"""Setup wizard: connect a cloud with rclone and configure how CloudTray manages it."""
 import os
 import re
 import sys
@@ -362,7 +362,7 @@ class InstallPage(QWizardPage):
             proc.setProcessChannelMode(QProcess.ProcessChannelMode.MergedChannels)
             proc.readyReadStandardOutput.connect(lambda: self.say(bytes(proc.readAll()).decode("utf-8", "replace").strip()))
             proc.finished.connect(lambda code, _s: self.finish(code == 0, f"first-sync exit {code}"))
-            proc.start(sys.executable, ["-m", "nubetray", "first-sync", drive.id])
+            proc.start(sys.executable, ["-m", "cloudtray", "first-sync", drive.id])
             self.proc = proc
         else:
             self.finish(True, "")

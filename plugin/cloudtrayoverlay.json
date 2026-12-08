@@ -1,7 +1,7 @@
 {
     "KPlugin": {
-        "Id": "nubetrayoverlay",
-        "Name": "NubeTray",
+        "Id": "cloudtrayoverlay",
+        "Name": "CloudTray",
         "Description": "Shows whether files of rclone mounts are downloaded or only in the cloud",
         "Version": "0.1.0",
         "License": "MIT"

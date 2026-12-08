@@ -1,10 +1,10 @@
-"""Single-instance support: a second `nubetray` asks the running one to show its window."""
+"""Single-instance support: a second `cloudtray` asks the running one to show its window."""
 import os
 
 from PyQt6.QtCore import QObject, pyqtSignal
 from PyQt6.QtNetwork import QLocalServer, QLocalSocket
 
-NAME = f"nubetray-{os.getuid()}"
+NAME = f"cloudtray-{os.getuid()}"
 
 
 def send(message, timeout=800):
