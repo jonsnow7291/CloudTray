@@ -93,11 +93,26 @@ section{padding:64px 0}
 .code button{position:absolute;top:10px;right:10px;background:var(--blue);color:#fff;border:0;border-radius:8px;padding:4px 12px;font-size:.85rem}
 [hidden]{display:none!important}
 
-.table{overflow-x:auto;margin-top:24px}
-table{border-collapse:collapse;width:100%;min-width:520px}
-th,td{text-align:left;padding:11px 14px;border-bottom:1px solid var(--line);vertical-align:top}
-.level{display:inline-flex;align-items:center;gap:8px;white-space:nowrap}
-.level::before{content:"";width:11px;height:11px;border-radius:50%;background:var(--c)}
+.pick{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-top:18px}
+.pick>b{min-width:8.5em}
+.pick button{background:var(--paper);border:2px solid var(--line);border-radius:99px;padding:7px 16px}
+.pick button:hover{border-color:var(--blue)}
+.pick button[aria-pressed="true"]{background:var(--blue);border-color:var(--blue);color:#fff;font-weight:700}
+.answer{margin-top:26px;background:var(--paper);border:2px solid var(--c);border-radius:20px;padding:24px;display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:28px;align-items:center;transition:border-color .25s}
+.verdict{display:flex;gap:16px;align-items:center}
+.light{width:58px;height:58px;border-radius:50%;background:var(--c);color:#fff;display:grid;place-items:center;font-size:30px;font-weight:800;flex:none;box-shadow:0 0 0 8px color-mix(in srgb,var(--c) 22%,transparent)}
+.light.pop{animation:pop .35s ease}
+@keyframes pop{50%{transform:scale(1.16)}}
+.verdict h3{font-size:1.45rem}
+.verdict p{margin:4px 0 0;color:var(--soft);font-size:.95rem}
+.features{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;list-style:none;margin:0;padding:0}
+.features li{border:1px solid var(--line);border-radius:14px;padding:12px;text-align:center;font-size:.88rem;line-height:1.3;background:var(--sky);transition:opacity .25s}
+.features span{display:block;font-size:26px;line-height:1.2;margin-bottom:4px;color:var(--blue)}
+.features li.no{opacity:.35;text-decoration:line-through}
+.dot{width:10px;height:10px;border-radius:50%;background:var(--d);display:inline-block;margin-right:8px}
+.pick button[aria-pressed="true"] .dot{box-shadow:0 0 0 2px #fff}
+.cloudsay{min-height:2em;margin:12px 0 0}
+.report{margin-top:30px;font-size:.93rem;color:var(--soft)}
 .shots{display:flex;gap:22px;margin-top:28px;overflow-x:auto;padding-bottom:10px;align-items:flex-start;scroll-snap-type:x mandatory}
 .shots figure{margin:0;flex:0 0 min(330px,82vw);scroll-snap-align:start}
 .shots img{width:100%;height:auto;border-radius:12px;border:1px solid var(--line);box-shadow:0 18px 36px -24px rgba(27,95,208,.6)}
@@ -107,7 +122,9 @@ summary{cursor:pointer;font-weight:700}
 footer{padding:36px 0 56px;color:var(--soft);font-size:.92rem}
 
 @media (max-width:860px){
-  .hero,.ways{grid-template-columns:1fr}
+  .hero,.ways,.answer{grid-template-columns:1fr}
+  .features{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .pick>b{width:100%}
   .way{margin-bottom:26px}
   .also{columns:1}
   header nav{display:none}
@@ -126,7 +143,7 @@ footer{padding:36px 0 56px;color:var(--soft);font-size:.92rem}
 <div class="wrap">
   <header>
     <svg><use href="#logo"/></svg> CloudTray
-    <nav><a href="#hace">Qué hace</a><a href="#iconos">Iconos</a><a href="#instalar">Instalar</a><a href="nubes.html">Conectar nubes</a><a href="#soporte">Soporte</a><a href="https://github.com/jonsnow7291/CloudTray">GitHub</a></nav>
+    <nav><a href="#hace">Qué hace</a><a href="#iconos">Iconos</a><a href="#instalar">Instalar</a><a href="nubes.html">Conectar nubes</a><a href="#soporte">¿Me sirve?</a><a href="https://github.com/jonsnow7291/CloudTray">GitHub</a></nav>
   </header>
 
   <div class="hero">
@@ -197,7 +214,7 @@ footer{padding:36px 0 56px;color:var(--soft);font-size:.92rem}
   <div class="wrap">
     <h2>Instalar</h2>
     <p>Necesitas Linux con systemd y bandeja del sistema, rclone 1.66 o superior y Python 3.11 o superior.</p>
-    <p class="small">Mira <a href="#soporte">dónde se ha probado</a>. En Debian y Ubuntu el instalador ofrece una versión más nueva de rclone. El menú y los iconos son para Dolphin (KDE).</p>
+    <p class="small">Mira <a href="#soporte">si funciona en tu equipo</a>. En Debian y Ubuntu el instalador ofrece una versión más nueva de rclone. El menú y los iconos son para Dolphin (KDE).</p>
 
     <ol class="steps">
       <li>
@@ -218,40 +235,28 @@ footer{padding:36px 0 56px;color:var(--soft);font-size:.92rem}
   </div>
 </section>
 
-<section class="paper" id="soporte">
+<section id="soporte">
   <div class="wrap">
-    <h2>Dónde funciona</h2>
-    <p>CloudTray es para Linux. Así está cada sistema hoy:</p>
-    <div class="table">
-      <table>
-        <thead><tr><th>Sistema</th><th>Estado</th><th>Qué se ha comprobado</th></tr></thead>
-        <tbody>
-          <tr><td>CachyOS con KDE Plasma</td><td><span class="level" style="--c:var(--local)">Probado</span></td><td>Es donde se desarrolla y se usa.</td></tr>
-          <tr><td>Kubuntu</td><td><span class="level" style="--c:var(--local)">Probado</span></td><td>Instalado y usado en una máquina virtual.</td></tr>
-          <tr><td>Arch, Fedora, Debian, Ubuntu</td><td><span class="level" style="--c:var(--blue)">Instalación probada</span></td><td>Instala, pasa las pruebas y compila el plugin de Dolphin en contenedores. Falta usarlo en un escritorio.</td></tr>
-          <tr><td>GNOME, XFCE, Cinnamon y otros</td><td><span class="level" style="--c:var(--backup)">Sin probar</span></td><td>Sin menú ni iconos en el explorador. GNOME necesita la extensión AppIndicator para la bandeja.</td></tr>
-          <tr><td>Linux sin systemd</td><td><span class="level" style="--c:var(--cloud)">No funciona</span></td><td>Los montajes y las sincronizaciones son servicios de systemd.</td></tr>
-          <tr><td>Windows y macOS</td><td><span class="level" style="--c:var(--cloud)">No disponible</span></td><td>No hay versión.</td></tr>
-        </tbody>
-      </table>
+    <h2>¿Funciona en tu equipo?</h2>
+    <div class="pick" id="os" role="group" aria-label="Tu sistema"><b>Tu sistema</b></div>
+    <div class="pick" id="desk" role="group" aria-label="Tu escritorio"><b>Tu escritorio</b></div>
+
+    <div class="answer" id="answer" aria-live="polite">
+      <div class="verdict">
+        <div class="light" id="light"></div>
+        <div><h3 id="title"></h3><p id="why"></p></div>
+      </div>
+      <ul class="features" id="features"></ul>
     </div>
-    <h2 style="margin-top:44px">Nubes</h2>
-    <div class="table">
-      <table>
-        <thead><tr><th>Nube</th><th>Estado</th><th>Detalle</th></tr></thead>
-        <tbody>
-          <tr><td>Google Drive</td><td><span class="level" style="--c:var(--local)">Probada</span></td><td>Con todas las funciones.</td></tr>
-          <tr><td>Proton Drive</td><td><span class="level" style="--c:var(--local)">Probada</span></td><td>En sincronización. Usa una conexión no oficial de rclone.</td></tr>
-          <tr><td>OneDrive</td><td><span class="level" style="--c:var(--blue)">Parcial</span></td><td>Probado el montaje. Sin enlaces ni papelera.</td></tr>
-          <tr><td>Dropbox y otras de rclone</td><td><span class="level" style="--c:var(--backup)">Sin probar</span></td><td>Deberían montar o sincronizar.</td></tr>
-        </tbody>
-      </table>
-    </div>
-    <p style="margin-top:28px">Es un proyecto personal, sin garantía ni plazos de respuesta. Si algo falla, <a href="https://github.com/jonsnow7291/CloudTray/issues/new">cuéntalo en GitHub</a> con tu distribución, tu escritorio y lo que muestre la terminal. No pegues contraseñas, tokens ni el archivo <code>rclone.conf</code>.</p>
+
+    <div class="pick" id="clouds" role="group" aria-label="Tu nube" style="margin-top:34px"><b>Tu nube</b></div>
+    <p class="cloudsay" id="cloudsay" aria-live="polite"></p>
+
+    <p class="report">Es un proyecto personal, sin garantía. Necesita systemd. Si algo falla, <a href="https://github.com/jonsnow7291/CloudTray/issues/new">cuéntalo en GitHub</a> con tu sistema y lo que muestre la ventana <b>Errores</b>, sin contraseñas ni tu archivo <code>rclone.conf</code>.</p>
   </div>
 </section>
 
-<section>
+<section class="paper">
   <div class="wrap">
     <h2>Antes de usarlo</h2>
     <details><summary>¿Borrar en mi PC borra en la nube?</summary><p>En una carpeta sincronizada o sin conexión, sí. Para liberar espacio sin borrar usa <b>Quitar de este PC</b> o <b>Liberar caché</b>.</p></details>
@@ -354,6 +359,64 @@ document.getElementById("net").onclick = e => {
   draw();
 };
 draw();
+
+// "does it work on my computer?"
+const OS = ["CachyOS", "Arch", "Kubuntu", "Ubuntu", "Fedora", "Debian", "Windows o macOS"];
+const DESKS = ["KDE Plasma", "GNOME", "Otro"];
+const FEATURES = [["☁", "Carpetas bajo demanda", "any"], ["⇩", "Sin conexión", "any"], ["⛨", "Respaldos y cifrado", "any"],
+                  ["▣", "Panel en la bandeja", "any"], ["☰", "Menú de clic derecho", "kde"], ["✔", "Iconos en los archivos", "kde"]];
+const CLOUDS = [["Google Drive", "var(--local)", "Probada, con todas las funciones."],
+                ["Proton Drive", "var(--local)", "Probada en sincronización. Usa una conexión no oficial de rclone."],
+                ["OneDrive", "var(--blue)", "Parcial: probado el montaje. No tiene enlaces ni papelera."],
+                ["Dropbox y otras", "var(--backup)", "Sin probar. Deberían montar o sincronizar."]];
+let os = "CachyOS", desk = "KDE Plasma", cloud = 0;
+
+function chips(id, items, chosen, onPick) {
+  const box = document.getElementById(id);
+  box.querySelectorAll("button").forEach(b => b.remove());
+  items.forEach(([label, html, key]) => {
+    const b = document.createElement("button");
+    b.innerHTML = html;
+    b.setAttribute("aria-pressed", key === chosen);
+    b.onclick = () => onPick(key);
+    box.append(b);
+  });
+}
+
+function check() {
+  const linux = os !== "Windows o macOS", kde = desk === "KDE Plasma";
+  let color, mark, title, why;
+  if (!linux) {
+    [color, mark, title, why] = ["var(--cloud)", "✕", "No disponible", "CloudTray es solo para Linux."];
+  } else if (!kde) {
+    [color, mark, title, why] = ["var(--backup)", "?", "Debería funcionar", desk === "GNOME"
+      ? "Sin probar. Instala la extensión AppIndicator para ver el icono de la bandeja."
+      : "Sin probar en este escritorio."];
+  } else if (os === "CachyOS" || os === "Kubuntu") {
+    [color, mark, title, why] = ["var(--local)", "✔", "¡Sí, adelante!", `Probado en ${os} con KDE.`];
+  } else {
+    [color, mark, title, why] = ["var(--blue)", "✔", "Sí, con reservas", `La instalación está probada en ${os}; falta usarlo en un escritorio.`];
+  }
+  document.getElementById("answer").style.setProperty("--c", color);
+  const light = document.getElementById("light");
+  light.textContent = mark;
+  light.classList.remove("pop"); void light.offsetWidth; light.classList.add("pop");
+  document.getElementById("title").textContent = title;
+  document.getElementById("why").textContent = why;
+  document.getElementById("features").innerHTML = FEATURES.map(([icon, label, needs]) => {
+    const on = linux && (needs === "any" || kde);
+    return `<li class="${on ? "" : "no"}"><span aria-hidden="true">${icon}</span>${label}</li>`;
+  }).join("");
+  chips("os", OS.map(o => [o, o, o]), os, k => { os = k; if (k === "Kubuntu") desk = "KDE Plasma"; check(); });
+  chips("desk", DESKS.map(d => [d, d, d]), desk, k => { desk = k; check(); });
+}
+
+function showCloud() {
+  chips("clouds", CLOUDS.map(([name, color], i) => [name, `<i class="dot" style="--d:${color}"></i>${name}`, i]), cloud, k => { cloud = k; showCloud(); });
+  document.getElementById("cloudsay").textContent = CLOUDS[cloud][2];
+}
+check();
+showCloud();
 
 // copy buttons
 for (const block of document.querySelectorAll(".code")) {
