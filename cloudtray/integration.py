@@ -1,4 +1,5 @@
 """Dolphin / KDE service menu ("CloudTray" submenu in the context menu)."""
+import glob
 import json
 import os
 import shlex
@@ -75,14 +76,23 @@ def install_emblems():
         shutil.copy(os.path.join(src, name), os.path.join(EMBLEM_DIR, name))
 
 
-MENU_PLUGIN = "/usr/lib/qt6/plugins/kf6/kfileitemaction/cloudtray_menu.so"
+# where Qt keeps plugins differs between distributions
+PLUGIN_ROOTS = ("/usr/lib/qt6/plugins", "/usr/lib64/qt6/plugins", "/usr/lib/*/qt6/plugins")
+
+
+def menu_plugin():
+    for root in PLUGIN_ROOTS:
+        for found in glob.glob(f"{root}/kf6/kfileitemaction/cloudtray_menu.so"):
+            return found
+    return ""
 
 
 def install():
     from . import config
-    if os.path.exists(MENU_PLUGIN):
+    plugin = menu_plugin()
+    if plugin:
         uninstall()  # the plugin provides the menu; the static one would show up in every folder
-        result = MENU_PLUGIN
+        result = plugin
     else:
         os.makedirs(MENU_DIR, exist_ok=True)
         with open(MENU_FILE, "w") as f:

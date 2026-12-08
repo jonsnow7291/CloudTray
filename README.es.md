@@ -37,16 +37,19 @@ Pensado para Google Drive y Proton Drive, pero debería servir cualquier remoto 
 - `rclone` (se recomienda 1.66 o superior) y `fuse3` para los montajes
 - Python 3.11+ y PyQt6
 
-En Arch: `sudo pacman -S rclone fuse3 python-pyqt6`
+En Arch: `sudo pacman -S rclone fuse3 python-pyqt6 qt6-svg`
 
 ## Instalación
 
+Descarga o clona el proyecto y, desde su carpeta:
+
 ```
-git clone https://github.com/jonsnow7291/CloudTray && cd CloudTray
-pip install --user .
+bash install.sh
 ```
 
-En `packaging/PKGBUILD` hay una receta de paquete para Arch.
+Instala las dependencias que falten (pregunta antes), la aplicación, el arranque automático y, en KDE, el menú y los
+iconos de Dolphin. Para actualizar, ejecútalo otra vez; para quitar todo, `bash install.sh --uninstall` (tus carpetas y
+la nube no se tocan). En `packaging/PKGBUILD` hay una receta de paquete para Arch.
 
 ## Configuración inicial
 

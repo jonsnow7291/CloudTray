@@ -21,7 +21,8 @@ correct on compressed filesystems (btrfs with compression, for example).
 
 ## Build and install
 
-Requires `g++`, `qt6-base` and `kio` (headers are included in the packages). CMake is not needed.
+Requires `g++`, Qt 6 and KIO development files (`install.sh` installs them on Arch, Debian, Ubuntu and Fedora). CMake
+is not needed: the Makefile asks `qmake6` where Qt lives.
 
 ```
 make                       # builds build/cloudtray_overlay.so

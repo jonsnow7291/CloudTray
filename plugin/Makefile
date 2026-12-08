@@ -1,12 +1,15 @@
 # Builds the Dolphin overlay plugin without CMake. Needs qt6-base and kio (with headers) and g++.
-QT_INC  = /usr/include/qt6
+# Each distribution keeps Qt somewhere else, so ask Qt itself
+QMAKE  := $(shell command -v qmake6 || command -v qmake-qt6 || echo /usr/lib/qt6/bin/qmake)
+QT_INC := $(shell $(QMAKE) -query QT_INSTALL_HEADERS)
 KF_INC  = /usr/include/KF6
 INCLUDES = -I$(QT_INC) -I$(QT_INC)/QtCore -I$(QT_INC)/QtGui -I$(KF_INC)/KIOCore -I$(KF_INC)/KIO -I$(KF_INC)/KCoreAddons -I$(KF_INC)/KIOWidgets -I$(KF_INC)/KIOGui -I$(QT_INC)/QtWidgets -I$(KF_INC)
 CXXFLAGS = -std=c++20 -O2 -fPIC -Wall -Wextra
 LIBS = -lKF6KIOCore -lKF6CoreAddons -lQt6Core
-MOC = /usr/lib/qt6/moc
-PLUGIN_DIR = /usr/lib/qt6/plugins/kf6/overlayicon
-MENU_DIR = /usr/lib/qt6/plugins/kf6/kfileitemaction
+MOC := $(shell $(QMAKE) -query QT_INSTALL_LIBEXECS)/moc
+QT_PLUGINS := $(shell $(QMAKE) -query QT_INSTALL_PLUGINS)
+PLUGIN_DIR = $(QT_PLUGINS)/kf6/overlayicon
+MENU_DIR = $(QT_PLUGINS)/kf6/kfileitemaction
 
 all: build/cloudtray_overlay.so build/cloudtray_menu.so
 
