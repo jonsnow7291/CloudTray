@@ -17,6 +17,7 @@ from PyQt6.QtWidgets import (
     QMessageBox, QProgressBar, QPushButton, QSystemTrayIcon, QTabWidget, QVBoxLayout, QWidget,
 )
 
+from .autosplit import AutoSplit
 from . import actions, activity, config, downloads, health, ipc, offline
 from .config import CACHE_DIR, RCLONE_CACHE, SYSTEMD_DIR
 from .i18n import t
@@ -993,6 +994,9 @@ def main():
         os.execv(sys.executable, [sys.executable, "-m", "cloudtray"])
 
     win = Window(config.load(), tray, on_added=restart)
+    drives = config.load()
+    AutoSplit([(m.local, m.local + "-offline") for m in drives
+               if any(offline.parent_of(c, drives) is m for c in drives)], parent=win)
 
     def show(ident=None):
         for p in win.panels:

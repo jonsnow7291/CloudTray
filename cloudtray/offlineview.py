@@ -4,8 +4,9 @@ import sys
 
 from PyQt6.QtCore import QProcess, Qt, QTimer, QUrl
 from PyQt6.QtGui import QDesktopServices, QIcon
-from PyQt6.QtWidgets import QHeaderView, QLabel, QMenu, QStackedWidget, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget
+from PyQt6.QtWidgets import QCheckBox, QHeaderView, QLabel, QMenu, QStackedWidget, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget
 
+from . import autosplit
 from .i18n import t
 from .offline import MARKER
 from .util import human_size
@@ -69,6 +70,10 @@ class OfflineView(QWidget):
         lay.addWidget(hint)
         lay.addWidget(self.tree, 1)
         lay.addWidget(self.stack)
+        split = QCheckBox(t("autosplit"))
+        split.setChecked(autosplit.enabled())
+        split.toggled.connect(autosplit.set_enabled)
+        lay.insertWidget(1, split)
 
         nodes = {}  # cloud path -> item, so folders with a common parent share it
         for index, panel in enumerate(panels):

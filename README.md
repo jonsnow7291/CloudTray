@@ -132,6 +132,9 @@ Use the mount when online and the copy when offline: Dolphin gets an **(offline)
 
 **Free up space** on something kept offline also removes its copy (the whole folder), after uploading pending changes.
 
+Optional (checkbox in the **Offline** view, off by default): entering the drive in Dolphin opens a split view with the
+local copy.
+
 **Make available offline** on a folder of a mount keeps a copy in `<mount folder>-offline/`, synced both ways every 15
 minutes. It appears in the **Offline** view (the button next to "On demand") of its drive, where it can be removed. Google documents are not copied. The folder gets a
 `.cloudtray-offline` file that must stay: without it rclone aborts when every file changed. In Dolphin, items kept offline show a **purple arrow**.
