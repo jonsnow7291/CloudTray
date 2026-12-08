@@ -126,7 +126,7 @@ que tenga el enlace**, que pide confirmación antes de hacerlo público.
 Opcional (casilla en la vista **Sin conexión**, apagada por defecto): al entrar en la nube con Dolphin se abre una vista
 dividida con la copia local.
 
-**Liberar espacio** sobre algo guardado sin conexión quita también su copia (la carpeta entera), tras subir lo pendiente.
+**Liberar espacio** sobre algo guardado sin conexión quita también su copia local, tras subir lo pendiente: solo ese archivo o subcarpeta, o toda la carpeta si es la que marcaste.
 
 Con internet usa `~/GoogleDrive`; sin internet, la copia. Dolphin muestra un acceso **(sin conexión)** en el panel
 lateral y la opción **Abrir copia sin conexión** en el menú.

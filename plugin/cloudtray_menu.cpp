@@ -111,7 +111,9 @@ public:
                 es ? QStringLiteral("Descargar ahora (mantener en caché)") : QStringLiteral("Download now (keep in cache)"));
         }
         const QString root = paths.size() == 1 ? rootOf(paths.first(), state.value(QStringLiteral("mounts")).toArray()) : QString();
-        if (!root.isEmpty() && paths.first() != root && QFileInfo(paths.first()).isDir()
+        // folders can be kept offline; files only when they were taken out of an offline folder
+        if (!root.isEmpty() && paths.first() != root
+            && (QFileInfo(paths.first()).isDir() || isInOfflineFolder(paths.first(), state.value(QStringLiteral("mounts")).toArray()))
             && !isKeptOffline(paths.first(), state.value(QStringLiteral("mounts")).toArray())) {
             toDownloads();
             add(QStringLiteral("offline"), QStringLiteral("folder-download"),
@@ -145,6 +147,20 @@ private:
         for (const QJsonValue &v : mounts) {
             if (QDir::cleanPath(v.toObject().value(QStringLiteral("local")).toString()) == root) {
                 return v.toObject().value(QStringLiteral("google")).toBool();
+            }
+        }
+        return false;
+    }
+
+    static bool isInOfflineFolder(const QString &path, const QJsonArray &mounts)
+    {
+        for (const QJsonValue &v : mounts) {
+            const QString local = QDir::cleanPath(v.toObject().value(QStringLiteral("local")).toString());
+            const QJsonArray folders = v.toObject().value(QStringLiteral("offline")).toArray();
+            for (const QJsonValue &f : folders) {
+                if (path.startsWith(local + QLatin1Char('/') + f.toObject().value(QStringLiteral("path")).toString() + QLatin1Char('/'))) {
+                    return true;
+                }
             }
         }
         return false;

@@ -131,7 +131,7 @@ link**, which asks before making it public.
 Use the mount when online and the copy when offline: Dolphin gets an **(offline)** shortcut in its side panel and an
 **Open offline copy** menu entry.
 
-**Free up space** on something kept offline also removes its copy (the whole folder), after uploading pending changes.
+**Free up space** on something kept offline also removes its local copy, after uploading pending changes: just that file or subfolder, or the whole folder if that is what you marked.
 
 Optional (checkbox in the **Offline** view, off by default): entering the drive in Dolphin opens a split view with the
 local copy.

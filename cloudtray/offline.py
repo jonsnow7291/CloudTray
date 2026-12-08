@@ -1,13 +1,14 @@
 """Keep a folder of a mounted drive available without internet, as its own two-way synced copy."""
+import contextlib
 import json
 import os
 import shutil
 import subprocess
 import threading
 
-from . import config, ipc, places, removal, units
+from . import config, folders, ipc, places, removal, units
 from .i18n import t
-from .util import human_size
+from .util import escape_pattern, human_size
 
 INTERVAL = 15  # minutes
 # rclone bisync aborts when every file changed, which in a small folder is any edit. This file never changes.
@@ -76,6 +77,84 @@ def release(copy, rclone):
         except OSError:
             break
         folder = os.path.dirname(folder)
+
+
+def rules_for(inner):
+    """Filter rules that leave `inner` (path inside a copy) out, whether it is a file or a folder."""
+    escaped = escape_pattern(inner)
+    return [f"- /{escaped}", f"- /{escaped}/**"]
+
+
+def _read_rules(path):
+    try:
+        with open(path) as f:
+            return f.read().splitlines()
+    except OSError:
+        return []
+
+
+def _write_rules(path, rules):
+    with open(path, "w") as f:
+        f.write("".join(rule + "\n" for rule in rules))
+
+
+def excluded_rules(copy, inner):
+    """The rules currently leaving `inner`, or a folder above it, out of the copy."""
+    parts = inner.split("/")
+    wanted = {r for i in range(len(parts)) for r in rules_for("/".join(parts[:i + 1]))}
+    return [r for r in _read_rules(copy.filters) if r in wanted]
+
+
+def _change_rules(copy, rules):
+    """Apply new filter rules: bisync needs its baseline rebuilt. Restores the old ones if that fails."""
+    old = _read_rules(copy.filters)
+    _write_rules(copy.filters, rules)
+    try:
+        folders._resync(copy)
+    except folders.FolderError as e:
+        _write_rules(copy.filters, old)
+        raise removal.RemovalError(str(e)) from e
+
+
+@contextlib.contextmanager
+def _paused(copy):
+    """Upload what is pending, then keep the timer from syncing while the rules change."""
+    def systemctl(*args):
+        return subprocess.run(["systemctl", "--user", *args], capture_output=True, text=True)
+
+    if systemctl("start", copy.sync_unit).returncode != 0:
+        raise removal.RemovalError(t("r_upload_failed"))
+    was_active = systemctl("is-active", copy.timer_unit).stdout.strip() == "active"
+    systemctl("stop", copy.timer_unit)
+    try:
+        yield
+    finally:
+        if was_active:
+            systemctl("start", copy.timer_unit)
+
+
+def exclude(copy, inner, rclone):
+    """Stop keeping one file or subfolder offline; the rest of the copy stays."""
+    local = os.path.join(copy.local, inner)
+    with _paused(copy):
+        remote = copy.remote + (inner if os.path.isdir(local) else os.path.dirname(inner))
+        args = ["check", local if os.path.isdir(local) else os.path.dirname(local), remote, "--one-way", "--size-only"]
+        if not os.path.isdir(local):
+            args += ["--include", "/" + escape_pattern(os.path.basename(inner))]
+        if rclone(copy, *args).returncode != 0:
+            raise removal.RemovalError(t("r_upload_failed"))
+        _change_rules(copy, _read_rules(copy.filters) + rules_for(inner))
+        if os.path.isdir(local):
+            shutil.rmtree(local)
+        else:
+            os.remove(local)
+
+
+def include(copy, inner):
+    """Keep offline again something that had been left out."""
+    drop = set(excluded_rules(copy, inner))
+    with _paused(copy):
+        _change_rules(copy, [r for r in _read_rules(copy.filters) if r not in drop])
 
 
 def keep(d, rel, notify, bar, rclone):

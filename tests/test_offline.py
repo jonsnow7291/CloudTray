@@ -70,6 +70,34 @@ class OfflineTests(unittest.TestCase):
             with self.assertRaises(offline.removal.RemovalError):
                 offline.release(copy, mock.Mock())
         remove.assert_not_called()
+
+    @unittest.skipUnless(shutil.which("rclone"), "needs rclone")
+    def test_leaving_one_file_out_keeps_the_rest_and_the_cloud_untouched(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            cloud, local = f"{tmp}/cloud", f"{tmp}/local"
+            os.makedirs(cloud)
+            for name in ("a [1].txt", "b.txt"):
+                with open(f"{cloud}/{name}", "w") as f:
+                    f.write(name)
+            offline.add_marker(local)
+            filters = f"{tmp}/filters"
+            open(filters, "w").close()
+            cmd = ["rclone", "bisync", cloud, local, "--workdir", f"{tmp}/work", "--filters-file", filters,
+                   "--config", os.devnull]
+
+            def sync(*extra):
+                self.assertEqual(subprocess.run(cmd + list(extra), capture_output=True).returncode, 0)
+
+            sync("--resync")
+            with open(filters, "w") as f:
+                f.write("\n".join(offline.rules_for("a [1].txt")) + "\n")
+            sync("--resync")
+            os.remove(f"{local}/a [1].txt")
+            sync()
+            self.assertTrue(os.path.exists(f"{cloud}/a [1].txt"))
+            self.assertTrue(os.path.exists(f"{local}/b.txt"))
+            self.assertFalse(os.path.exists(f"{local}/a [1].txt"))
+
     def test_onedrive_syncs_skip_the_personal_vault(self):
         from cloudtray import util
         with tempfile.TemporaryDirectory() as tmp:

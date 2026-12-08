@@ -111,6 +111,9 @@ def _release_offline(d, rel, drives, assume_yes):
     copies = offline.affected_by(d, rel, drives)
     if not copies:
         return True
+    wanted = d.remote + "/".join(rel)
+    if len(copies) == 1 and wanted.startswith(copies[0].remote) and wanted[len(copies[0].remote):]:
+        return _exclude_from_offline(d, copies[0], wanted[len(copies[0].remote):], assume_yes)
     names = ", ".join(c.remote[len(c.base_remote):].strip("/") for c in copies)
     if not assume_yes and not confirm(d.name, t("q_release_offline", names=names)):
         return False
@@ -123,6 +126,44 @@ def _release_offline(d, rel, drives, assume_yes):
     finally:
         ipc.send("reload")  # the tray drops the removed copies
     return True
+
+
+def _exclude_from_offline(d, copy, inner, assume_yes):
+    """Only one item inside an offline folder: take that one out and keep the rest."""
+    if not os.path.exists(os.path.join(copy.local, inner)):
+        return True  # it is not in the copy: only the cache is left to free
+    if not assume_yes and not confirm(d.name, t("q_exclude", name=inner)):
+        return False
+    try:
+        offline.exclude(copy, inner, _rclone)
+    except (removal.RemovalError, OSError) as e:
+        notify(d.name, str(e), critical=True)
+        return False
+    return True
+
+
+def make_offline(paths, drives, assume_yes=False):
+    d, rel = drive_for(paths[0], drives)
+    if d is None or d.mode != "mount" or not rel:
+        notify("CloudTray", t("a_not_managed", path=paths[0]), critical=True)
+        return
+    if any(ord(c) < 32 or ord(c) == 127 for c in "".join(rel)):
+        notify(d.name, t("o_bad_name"), critical=True)
+        return
+    wanted = d.remote + "/".join(rel)
+    for copy in offline.affected_by(d, rel, drives):
+        inner = wanted[len(copy.remote):] if wanted.startswith(copy.remote) else ""
+        if inner and offline.excluded_rules(copy, inner):
+            try:
+                offline.include(copy, inner)
+                notify(d.name, t("o_done", path=os.path.join(copy.local, inner)))
+            except (removal.RemovalError, OSError) as e:
+                notify(d.name, str(e), critical=True)
+            return
+    if not os.path.isdir(paths[0]):
+        notify(d.name, t("o_folders_only"), critical=True)
+    elif assume_yes or confirm(d.name, t("q_offline", name=rel[-1], path=offline.entry_for(d, rel)["local"])):
+        offline.keep(d, rel, notify, Progress(d.name), _rclone)
 
 
 def free(paths, drives, assume_yes=False):
@@ -454,11 +495,7 @@ def run(action, paths, assume_yes=False):
     elif action == "share":
         link(paths, drives, public=True, assume_yes=assume_yes)
     elif action == "offline":
-        d, rel = drive_for(paths[0], drives)
-        if d is None or d.mode != "mount" or not rel or not os.path.isdir(paths[0]):
-            notify("CloudTray", t("a_not_managed", path=paths[0]), critical=True)
-        elif assume_yes or confirm(d.name, t("q_offline", name=rel[-1], path=offline.entry_for(d, rel)["local"])):
-            offline.keep(d, rel, notify, Progress(d.name), _rclone)
+        make_offline(paths, drives, assume_yes)
     elif action == "open-offline":
         open_offline(paths, drives)
     elif action == "show":
