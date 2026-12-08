@@ -137,3 +137,13 @@ class BackupTests(unittest.TestCase):
         pct, text = backup.progress({"bytes": 50, "totalBytes": 200, "speed": 10, "eta": 15})
         self.assertEqual(pct, 25)
         self.assertIn("/", text)
+
+    @unittest.skipUnless(shutil.which("rclone"), "needs rclone")
+    def test_backup_works_without_a_runtime_directory(self):
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(config, "STATE_DIR", f"{tmp}/state"), \
+                mock.patch.dict(os.environ, {"RCLONE_CONFIG": os.devnull, "XDG_RUNTIME_DIR": f"{tmp}/missing"}):
+            os.makedirs(f"{tmp}/src")
+            with open(f"{tmp}/src/a.txt", "w") as f:
+                f.write("x")
+            backup.run(backup.Backup("src", f"{tmp}/src", f":local:{tmp}/cloud/"))
+            self.assertTrue(os.path.exists(f"{tmp}/state/backup-src.ok"))

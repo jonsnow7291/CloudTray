@@ -164,6 +164,8 @@ def progress(stats):
 def _run_with_progress(b, cmd, first):
     """Run rclone and keep one notification updated: always on the first backup, later only if it is slow."""
     runtime = os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}"
+    if not os.path.isdir(runtime):
+        return subprocess.run(cmd).returncode  # nowhere to publish the progress: back up anyway
     sock = f"{runtime}/cloudtray-backup-{b.id}.sock"
     if os.path.exists(sock):
         os.remove(sock)
