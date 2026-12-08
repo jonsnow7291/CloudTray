@@ -1,0 +1,28 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "nubetray"
+version = "0.1.0"
+description = "System tray panel for rclone: on-demand mounts and two-way syncs with per-folder control"
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.11"
+dependencies = ["PyQt6>=6.5"]
+keywords = ["rclone", "google-drive", "proton-drive", "tray", "sync", "linux"]
+classifiers = [
+    "Environment :: X11 Applications :: Qt",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3",
+    "License :: OSI Approved :: MIT License",
+]
+
+[project.scripts]
+nubetray = "nubetray.__main__:main"
+
+[tool.setuptools]
+packages = ["nubetray"]
+
+[tool.setuptools.package-data]
+nubetray = ["assets/*.svg", "assets/emblems/*.svg"]

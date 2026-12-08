@@ -1,0 +1,79 @@
+"""Stop managing a cloud: remove its services, settings and caches. Files in the cloud are never touched."""
+import glob
+import os
+import shutil
+import subprocess
+
+from . import config
+from .config import CACHE_DIR, CONFIG_DIR, HOME, RCLONE_CACHE, SYSTEMD_DIR
+from .i18n import t
+
+
+class RemovalError(Exception):
+    pass
+
+
+def _systemctl(*args):
+    return subprocess.run(["systemctl", "--user", *args], capture_output=True, text=True)
+
+
+def bisync_state_files(d, directory=f"{RCLONE_CACHE}/bisync"):
+    """rclone keeps bisync listings named '<remote>_<local path with / replaced by _>...'."""
+    name = d.remote.rstrip(":")
+    mangled = d.local.strip("/").replace("/", "_")
+    return [p for p in glob.glob(f"{directory}/{name}_*") if mangled in os.path.basename(p)]
+
+
+def safe_to_delete(path):
+    real = os.path.realpath(path)
+    return real not in ("/", os.path.realpath(HOME)) and len(real.strip("/").split("/")) >= 2
+
+
+def remove(d, delete_local=False, delete_remote=False, say=print):
+    # Make sure nothing is lost before the local copy goes away.
+    if delete_local and d.mode == "sync" and os.path.isdir(d.local):
+        say(t("r_uploading"))
+        if _systemctl("start", d.sync_unit).returncode != 0:
+            raise RemovalError(t("r_upload_failed"))
+
+    say(t("r_stopping"))
+    for unit in (d.timer_unit, d.sync_unit, d.mount_unit):
+        _systemctl("disable", "--now", unit)
+    if os.path.ismount(d.local):
+        subprocess.run([shutil.which("fusermount3") or "fusermount3", "-uz", d.local], capture_output=True)
+
+    say(t("r_cleaning"))
+    for unit in (d.timer_unit, d.sync_unit, d.mount_unit):
+        path = f"{SYSTEMD_DIR}/{unit}"
+        if os.path.exists(path):
+            os.remove(path)
+        shutil.rmtree(f"{path}.d", ignore_errors=True)
+    _systemctl("daemon-reload")
+    config.remove_drive(d.id)
+    from . import integration
+    integration.write_overlay_map(config.load())
+
+    for path in (d.filters, d.filters + ".md5", d.log, f"{CACHE_DIR}/{d.id}-sizes.json"):
+        if os.path.exists(path):
+            os.remove(path)
+    name = d.remote.rstrip(":")
+    for path in glob.glob(f"{RCLONE_CACHE}/vfs/{name}{{*") + glob.glob(f"{RCLONE_CACHE}/vfsMeta/{name}{{*"):
+        shutil.rmtree(path, ignore_errors=True)
+    for path in bisync_state_files(d):
+        os.remove(path)
+
+    if os.path.isdir(d.local) and not os.path.ismount(d.local):
+        if delete_local:
+            if not safe_to_delete(d.local):
+                raise RemovalError(f"refusing to delete {d.local}")
+            say(t("r_deleting_local"))
+            shutil.rmtree(d.local, ignore_errors=True)
+        elif not os.listdir(d.local):
+            pass  # an empty folder is harmless; leave it where the user expects it
+
+    if delete_remote:
+        subprocess.run(["rclone", "config", "delete", name], capture_output=True)
+    say(t("r_done", name=d.name))
+
+
+__all__ = ["remove", "RemovalError", "bisync_state_files", "safe_to_delete", "CONFIG_DIR"]

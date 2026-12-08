@@ -1,0 +1,25 @@
+# Maintainer: Your Name <you@example.com>
+pkgname=nubetray
+pkgver=0.1.0
+pkgrel=1
+pkgdesc="System tray panel for rclone: on-demand mounts and two-way syncs with per-folder control"
+arch=('any')
+url="https://github.com/jonsnow7291/CloudTray"
+license=('MIT')
+depends=('python' 'python-pyqt6' 'rclone' 'fuse3')
+makedepends=('python-build' 'python-installer' 'python-setuptools' 'python-wheel')
+source=("$pkgname-$pkgver.tar.gz::$url/archive/v$pkgver.tar.gz")
+sha256sums=('SKIP')
+
+build() {
+  cd "CloudTray-$pkgver"
+  python -m build --wheel --no-isolation
+}
+
+package() {
+  cd "CloudTray-$pkgver"
+  python -m installer --destdir="$pkgdir" dist/*.whl
+  install -Dm644 packaging/nubetray.desktop "$pkgdir/usr/share/applications/nubetray.desktop"
+  install -Dm644 nubetray/assets/nubetray.svg "$pkgdir/usr/share/icons/hicolor/scalable/apps/nubetray.svg"
+  install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}

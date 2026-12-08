@@ -1,0 +1,864 @@
+"""Qt tray icon and status panel."""
+import glob
+import hashlib
+import json
+import os
+import re
+import shutil
+import sys
+import threading
+import time
+from pathlib import Path
+
+from PyQt6.QtCore import QObject, QProcess, QRect, Qt, QTimer, QUrl, pyqtSignal
+from PyQt6.QtGui import QAction, QColor, QDesktopServices, QFont, QIcon, QPainter, QPixmap
+from PyQt6.QtWidgets import (
+    QApplication, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QGridLayout, QHBoxLayout, QLabel, QListWidget, QListWidgetItem, QMenu,
+    QMessageBox, QProgressBar, QPushButton, QSystemTrayIcon, QTabWidget, QVBoxLayout, QWidget,
+)
+
+from . import config, downloads, ipc
+from .config import CACHE_DIR, RCLONE_CACHE, SYSTEMD_DIR
+from .i18n import t
+from .util import (
+    ago, clock, epoch, format_event, human_size, inn, last_run, parse_events, read_tail,
+    rclone_about, released_folders, sh, sd_show,
+)
+
+ASSETS = Path(__file__).parent / "assets"
+INTERVALS = [5, 10, 30, 60]
+
+
+def asset_icon(name):
+    p = ASSETS / name
+    return QIcon(str(p)) if p.exists() else QIcon.fromTheme("folder-cloud")
+
+
+def badge(name, size=30):
+    """A small rounded badge with the drive's initial; neutral, no third-party logos."""
+    hue = int(hashlib.md5(name.encode()).hexdigest()[:4], 16) % 360
+    pm = QPixmap(size, size)
+    pm.fill(Qt.GlobalColor.transparent)
+    p = QPainter(pm)
+    p.setRenderHint(QPainter.RenderHint.Antialiasing)
+    p.setBrush(QColor.fromHsv(hue, 150, 210))
+    p.setPen(Qt.PenStyle.NoPen)
+    p.drawRoundedRect(0, 0, size, size, size * 0.25, size * 0.25)
+    p.setPen(QColor("white"))
+    f = QFont()
+    f.setBold(True)
+    f.setPixelSize(int(size * 0.55))
+    p.setFont(f)
+    p.drawText(QRect(0, 0, size, size), Qt.AlignmentFlag.AlignCenter, name[:1].upper())
+    p.end()
+    return pm
+
+
+def title_row(d, status_label):
+    row = QHBoxLayout()
+    logo = QLabel()
+    logo.setPixmap(badge(d.name))
+    row.addWidget(logo)
+    row.addWidget(QLabel(f"<b style='font-size:15pt'>{d.name}</b>"))
+    row.addWidget(status_label, 1)
+    return row
+
+
+def dim(text):
+    lab = QLabel(text)
+    lab.setStyleSheet("color: palette(mid)")
+    return lab
+
+
+def progress_bar():
+    bar = QProgressBar()
+    bar.setRange(0, 0)
+    bar.setTextVisible(False)
+    bar.setFixedHeight(6)
+    bar.hide()
+    return bar
+
+
+def status_label():
+    lab = QLabel("")
+    lab.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+    return lab
+
+
+class RemoveDialog(QDialog):
+    def __init__(self, d, parent=None):
+        super().__init__(parent)
+        self.d = d
+        self.setWindowTitle(t("r_title", name=d.name))
+        self.setMinimumWidth(460)
+        lay = QVBoxLayout(self)
+        lay.addWidget(QLabel(f"<b style='font-size:13pt'>{t('r_title', name=d.name)}</b>"))
+        body = QLabel(t("r_body"))
+        body.setWordWrap(True)
+        lay.addWidget(body)
+        self.local = QCheckBox(t("r_delete_local"))
+        self.local_hint = self.hint(t("r_delete_local_hint", path=d.local.replace(config.HOME, "~")))
+        self.local.setVisible(d.mode == "sync")
+        self.local_hint.setVisible(d.mode == "sync")
+        self.remote = QCheckBox(t("r_disconnect"))
+        for widget in (self.local, self.local_hint, self.remote, self.hint(t("r_disconnect_hint"))):
+            lay.addWidget(widget)
+        buttons = QDialogButtonBox()
+        ok = buttons.addButton(t("r_remove"), QDialogButtonBox.ButtonRole.AcceptRole)
+        ok.setStyleSheet("color: #c0392b")
+        buttons.addButton(t("r_cancel"), QDialogButtonBox.ButtonRole.RejectRole)
+        buttons.accepted.connect(self.accept)
+        buttons.rejected.connect(self.reject)
+        lay.addWidget(buttons)
+
+    @staticmethod
+    def hint(text):
+        label = QLabel(text)
+        label.setWordWrap(True)
+        label.setStyleSheet("color: palette(mid); margin-left: 22px")
+        return label
+
+    def delete_local(self):
+        return self.local.isVisible() and self.local.isChecked()
+
+    def delete_remote(self):
+        return self.remote.isChecked()
+
+
+class RemoveMixin:
+    """Adds a "Remove this cloud…" button to a panel."""
+
+    def remove_row(self):
+        row = QHBoxLayout()
+        button = QPushButton(t("r_button"))
+        button.setFlat(True)
+        button.setStyleSheet("color: #c0392b")
+        button.clicked.connect(self.remove_cloud)
+        row.addWidget(button)
+        row.addStretch(1)
+        return row
+
+    def remove_cloud(self):
+        dlg = RemoveDialog(self.d, self)
+        if dlg.exec() != QDialog.DialogCode.Accepted:
+            return
+        args = ["-m", "nubetray", "remove", self.d.id, "--yes"]
+        args += ["--delete-local"] if dlg.delete_local() else []
+        args += ["--delete-remote"] if dlg.delete_remote() else []
+        self.setEnabled(False)
+        proc = QProcess(self)
+        proc.setProcessChannelMode(QProcess.ProcessChannelMode.MergedChannels)
+        proc.finished.connect(lambda code, _s: self._removed(code, proc))
+        proc.start(sys.executable, args)
+        self._remove_proc = proc
+
+    def _removed(self, code, proc):
+        out = bytes(proc.readAll()).decode("utf-8", "replace").strip()
+        if code == 0:
+            restart = getattr(self.window(), "on_added", None)
+            if restart:
+                restart()
+            return
+        self.setEnabled(True)
+        QMessageBox.warning(self, self.d.name, t("failed_with", detail=out.splitlines()[-1] if out else f"exit {code}"))
+
+
+class TransferMonitor(QObject):
+    """Asks rclone every second which files are being transferred and raises notifications for slow ones."""
+    updated = pyqtSignal(object)
+    _fetched = pyqtSignal(object)
+
+    def __init__(self, d, parent=None):
+        super().__init__(parent)
+        self.d = d
+        self.tracker = downloads.NotifyTracker()
+        self.ids = {}
+        self.busy = False
+        self._fetched.connect(self._on_fetched)
+        self.timer = QTimer(self)
+        self.timer.timeout.connect(self.poll)
+        self.timer.start(1000)
+
+    def poll(self):
+        if self.busy:
+            return
+        self.busy = True
+        threading.Thread(target=lambda: self._fetched.emit(downloads.transfers(self.d)), daemon=True).start()
+
+    def _on_fetched(self, rows):
+        self.busy = False
+        for kind, name, pct, text in self.tracker.step(rows, time.time()):
+            if kind == "update":
+                self.ids[name] = downloads.notify(t("n_dl_title", name=name), text, pct, self.ids.get(name))
+            else:
+                downloads.notify(t("n_dl_done", name=name), "", 100, self.ids.pop(name, None), final=True)
+        self.updated.emit(rows)
+
+
+def clear_layout(layout):
+    while layout.count():
+        item = layout.takeAt(0)
+        if item.widget():
+            item.widget().deleteLater()
+
+
+# ---------------------------------------------------------------- mount drive
+class MountPanel(RemoveMixin, QWidget):
+    cache_done = pyqtSignal(int, object)
+    account_done = pyqtSignal(object)
+    clear_done = pyqtSignal()
+    changed = pyqtSignal()
+
+    def __init__(self, d, tray):
+        super().__init__()
+        self.d, self.tray = d, tray
+        self.state, self.ts = "ok", None
+        self.busy = self.cache_busy = False
+
+        root = QVBoxLayout(self)
+        self.status = status_label()
+        root.addLayout(title_row(d, self.status))
+        self.bar = progress_bar()
+        root.addWidget(self.bar)
+        self.transferring = []
+        self.transfer_box = QWidget()
+        box = QVBoxLayout(self.transfer_box)
+        box.setContentsMargins(0, 0, 0, 0)
+        box.addWidget(QLabel(f"<b>{t('transfers')}</b>"))
+        self.transfer_rows = QVBoxLayout()
+        box.addLayout(self.transfer_rows)
+        self.transfer_box.hide()
+        root.addWidget(self.transfer_box)
+
+        grid = QGridLayout()
+        self.v_mode = QLabel(t("on_demand", path=d.local.replace(config.HOME, "~")))
+        self.v_cache, self.v_acc = QLabel("…"), QLabel("…")
+        for r, (key, w) in enumerate([("mode", self.v_mode), ("downloaded", self.v_cache), ("account", self.v_acc)]):
+            grid.addWidget(dim(t(key)), r, 0)
+            grid.addWidget(w, r, 1)
+            w.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        grid.setColumnStretch(1, 1)
+        root.addLayout(grid)
+
+        root.addWidget(QLabel(f"<b>{t('cached_files')}</b>"))
+        self.files = QListWidget()
+        self.files.setMinimumHeight(190)
+        root.addWidget(self.files)
+        hint = QLabel(t("cache_hint"))
+        hint.setWordWrap(True)
+        hint.setStyleSheet("color: palette(mid)")
+        root.addWidget(hint)
+
+        btns = QHBoxLayout()
+        self.b_clear = QPushButton(t("free_space"))
+        self.b_restart = QPushButton(t("restart_mount"))
+        b_open, b_web = QPushButton(t("open_folder")), QPushButton(t("on_web"))
+        b_open.clicked.connect(self.open_folder)
+        self.b_clear.clicked.connect(self.clear_cache)
+        self.b_restart.clicked.connect(self.restart_mount)
+        b_web.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(d.web)))
+        for b in (b_open, self.b_clear, self.b_restart, b_web):
+            btns.addWidget(b)
+        root.addLayout(btns)
+        root.addLayout(self.remove_row())
+
+        self.cache_done.connect(self.on_cache)
+        self.account_done.connect(self.on_account)
+        self.clear_done.connect(self.on_clear_done)
+        self.monitor = TransferMonitor(d, self)
+        self.monitor.updated.connect(self.on_transfers)
+        for period, fn in ((5000, self.refresh), (60_000, self.scan_cache), (300_000, self.scan_account)):
+            timer = QTimer(self)
+            timer.timeout.connect(fn)
+            timer.start(period)
+        self.refresh()
+        self.scan_cache()
+        self.scan_account()
+
+    def cache_dirs(self):
+        name = self.d.remote.rstrip(":")
+        return glob.glob(f"{RCLONE_CACHE}/vfs/{name}{{*") + glob.glob(f"{RCLONE_CACHE}/vfsMeta/{name}{{*")
+
+    def refresh(self):
+        try:
+            active = sd_show(self.d.mount_unit, "ActiveState").get("ActiveState")
+            if self.busy:
+                self.state, text = "active", t("freeing")
+            elif self.transferring and os.path.ismount(self.d.local):
+                self.state, text = "active", "⬇ " + t("downloading")
+            elif active == "active" and os.path.ismount(self.d.local):
+                self.state, text = "ok", "✔ " + t("mounted")
+            else:
+                self.state, text = "error", "⚠ " + t("unmounted")
+            self.status.setText(text)
+            self.bar.setVisible(self.busy)
+            self.b_clear.setEnabled(not self.busy)
+            self.b_restart.setEnabled(not self.busy)
+            self.changed.emit()
+        except Exception as e:
+            print("refresh error:", e, file=sys.stderr, flush=True)
+
+    def summary(self):
+        if self.state == "active" and self.transferring and not self.busy:
+            first = self.transferring[0]
+            return f"{t('tip_downloading')} {first['name']} ({first['percentage']}%)"
+        return {"ok": t("tip_mounted"), "active": t("tip_working"), "error": t("tip_unmounted")}[self.state]
+
+    def on_transfers(self, rows):
+        was_active = bool(self.transferring)
+        self.transferring = rows
+        clear_layout(self.transfer_rows)
+        for row in rows[:5]:
+            self.transfer_rows.addWidget(QLabel(row["name"]))
+            bar = QProgressBar()
+            bar.setRange(0, 100)
+            bar.setValue(max(0, min(100, row["percentage"])))
+            self.transfer_rows.addWidget(bar)
+            self.transfer_rows.addWidget(dim(downloads.describe(row)))
+        if len(rows) > 5:
+            self.transfer_rows.addWidget(dim(f"+ {len(rows) - 5}"))
+        self.transfer_box.setVisible(bool(rows))
+        if was_active != bool(rows):
+            self.refresh()
+        else:
+            self.changed.emit()
+
+    def scan_cache(self):
+        if self.cache_busy:
+            return
+        self.cache_busy = True
+        name = self.d.remote.rstrip(":")
+        bases = glob.glob(f"{RCLONE_CACHE}/vfsMeta/{name}{{*")
+
+        def work():
+            total, items = 0, []
+            for base in bases:
+                for root_dir, _dirs, files in os.walk(base):
+                    for f in files:
+                        p = os.path.join(root_dir, f)
+                        try:
+                            with open(p) as fh:
+                                meta = json.load(fh)
+                            mtime = os.lstat(p).st_mtime
+                        except (OSError, ValueError):
+                            continue
+                        size = int(meta.get("Size", 0))
+                        have = min(size, sum(int(r.get("Size", 0)) for r in meta.get("Rs") or []))
+                        total += have
+                        items.append((mtime, os.path.relpath(p, base), have, size))
+            items.sort(reverse=True)
+            self.cache_done.emit(total, items[:25])
+
+        threading.Thread(target=work, daemon=True).start()
+
+    def on_cache(self, total, items):
+        self.cache_busy = False
+        self.v_cache.setText(t("cache_of", used=human_size(total), limit=human_size(self.d.cache_bytes)))
+        self.files.clear()
+        if not items:
+            self.files.addItem(t("no_cached"))
+        for _m, rel, got, size in items:
+            part = "" if got >= size * 0.98 else "  (" + t("partial", got=human_size(got), size=human_size(size)) + ")"
+            self.files.addItem(f"{rel}   ·   {human_size(size)}{part}")
+
+    def scan_account(self):
+        threading.Thread(target=lambda: self.account_done.emit(rclone_about(self.d.remote)), daemon=True).start()
+
+    def on_account(self, info):
+        if not info:
+            self.v_acc.setText(t("offline"))
+            return
+        text = t("used_of", used=human_size(info.get("used", 0)), total=human_size(info.get("total", 0)))
+        self.v_acc.setText(f"{text}  {self.d.note}".strip())
+
+    def sync_now(self):
+        pass  # a mount is always current
+
+    def open_folder(self):
+        QDesktopServices.openUrl(QUrl.fromLocalFile(self.d.local))
+
+    def open_log(self):
+        QDesktopServices.openUrl(QUrl.fromLocalFile(self.d.log))
+
+    def restart_mount(self):
+        sh("systemctl", "--user", "restart", self.d.mount_unit, timeout=60)
+        self.refresh()
+
+    def clear_cache(self):
+        if QMessageBox.question(self, t("q_free_title"), t("q_free_body", name=self.d.name)) \
+                != QMessageBox.StandardButton.Yes:
+            return
+        self.busy = True
+        self.refresh()
+
+        def work():
+            sh("systemctl", "--user", "stop", self.d.mount_unit, timeout=300)
+            for x in self.cache_dirs():
+                shutil.rmtree(x, ignore_errors=True)
+            sh("systemctl", "--user", "start", self.d.mount_unit, timeout=60)
+            self.clear_done.emit()
+
+        threading.Thread(target=work, daemon=True).start()
+
+    def on_clear_done(self):
+        self.busy = False
+        self.refresh()
+        self.scan_cache()
+        self.tray.showMessage(self.d.name, t("n_freed"), QSystemTrayIcon.MessageIcon.Information, 3000)
+
+
+# ----------------------------------------------------------------- sync drive
+class SyncPanel(RemoveMixin, QWidget):
+    local_done = pyqtSignal(int, int)
+    account_done = pyqtSignal(object)
+    folders_done = pyqtSignal(object)
+    changed = pyqtSignal()
+
+    def __init__(self, d, tray):
+        super().__init__()
+        self.d, self.tray = d, tray
+        self.dropin_dir = f"{SYSTEMD_DIR}/{d.timer_unit}.d"
+        self.dropin = f"{self.dropin_dir}/interval.conf"
+        self.sizes_file = f"{CACHE_DIR}/{d.id}-sizes.json"
+        self.manual = self.op_running = self.local_busy = self.populating = False
+        self.state, self.ts, self.op_proc = "ok", None, None
+        self.last_exit = sd_show(d.sync_unit, "ExecMainExitTimestamp").get("ExecMainExitTimestamp")
+
+        root = QVBoxLayout(self)
+        self.status = status_label()
+        root.addLayout(title_row(d, self.status))
+        self.bar = progress_bar()
+        root.addWidget(self.bar)
+
+        grid = QGridLayout()
+        self.v_last, self.v_next, self.v_local, self.v_acc = (QLabel("…") for _ in range(4))
+        rows = [("last_sync", self.v_last), ("next_sync", self.v_next),
+                ("local_folder", self.v_local), ("account", self.v_acc)]
+        for r, (key, w) in enumerate(rows):
+            grid.addWidget(dim(t(key)), r, 0)
+            grid.addWidget(w, r, 1)
+            w.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        grid.setColumnStretch(1, 1)
+        root.addLayout(grid)
+
+        root.addWidget(QLabel(f"<b>{t('folders')}</b>  <span style='color:gray'>{t('folders_hint')}</span>"))
+        self.folder_list = QListWidget()
+        self.folder_list.setMinimumHeight(130)
+        self.folder_list.itemChanged.connect(self.on_folder_toggled)
+        root.addWidget(self.folder_list)
+        self.op_label = QLabel("")
+        self.op_label.setWordWrap(True)
+        root.addWidget(self.op_label)
+
+        root.addWidget(QLabel(f"<b>{t('recent_changes')}</b>"))
+        self.changes = QListWidget()
+        self.changes.setMinimumHeight(90)
+        self.changes.setMaximumHeight(120)
+        root.addWidget(self.changes)
+
+        row = QHBoxLayout()
+        row.addWidget(QLabel(t("sync_every")))
+        self.combo = QComboBox()
+        for mins in INTERVALS:
+            self.combo.addItem(t("hour") if mins == 60 else t("minutes", n=mins))
+        self.combo.setCurrentIndex(self.interval_index())
+        self.combo.activated.connect(self.set_interval)
+        row.addWidget(self.combo)
+        row.addStretch(1)
+        root.addLayout(row)
+
+        btns = QHBoxLayout()
+        self.b_sync, self.b_pause = QPushButton(t("sync_now")), QPushButton(t("pause"))
+        b_open, b_web = QPushButton(t("open_folder")), QPushButton(t("on_web"))
+        self.b_sync.clicked.connect(self.sync_now)
+        self.b_pause.clicked.connect(self.toggle_pause)
+        b_open.clicked.connect(self.open_folder)
+        b_web.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(d.web)))
+        for b in (self.b_sync, self.b_pause, b_open, b_web):
+            btns.addWidget(b)
+        root.addLayout(btns)
+        root.addLayout(self.remove_row())
+
+        self.local_done.connect(self.on_local)
+        self.account_done.connect(self.on_account)
+        self.folders_done.connect(self.on_folders)
+        for period, fn in ((5000, self.refresh), (60_000, self.scan_local),
+                           (300_000, self.scan_account), (3_600_000, self.load_folders)):
+            timer = QTimer(self)
+            timer.timeout.connect(fn)
+            timer.start(period)
+        self.refresh()
+        self.scan_local()
+        self.scan_account()
+        self.load_folders()
+
+    # ---- folders ----
+    def load_folders(self):
+        if self.op_running:
+            return
+
+        def work():
+            try:
+                with open(self.sizes_file) as f:
+                    sizes = json.load(f).get("sizes", {})
+            except Exception:
+                sizes = {}
+            r = sh("rclone", "lsjson", self.d.remote, "--dirs-only", timeout=120)
+            try:
+                names = sorted(e["Name"] for e in json.loads(r.stdout))
+            except Exception:
+                names = sorted(sizes)
+            self.folders_done.emit({n: sizes.get(n) for n in names})
+            fresh = os.path.exists(self.sizes_file) and time.time() - os.path.getmtime(self.sizes_file) < 21600
+            changed = False
+            for n in names:
+                if n in sizes and fresh:
+                    continue
+                rs = sh("rclone", "size", f"{self.d.remote}{n}", "--json", timeout=300)
+                try:
+                    sizes[n] = json.loads(rs.stdout)["bytes"]
+                    changed = True
+                except Exception:
+                    pass
+            if changed:
+                os.makedirs(CACHE_DIR, exist_ok=True)
+                with open(self.sizes_file, "w") as f:
+                    json.dump({"sizes": sizes}, f)
+                self.folders_done.emit({n: sizes.get(n) for n in names})
+
+        threading.Thread(target=work, daemon=True).start()
+
+    def on_folders(self, data):
+        released = released_folders(self.d.filters)
+        self.populating = True
+        self.folder_list.clear()
+        for name, size in data.items():
+            it = QListWidgetItem(f"{name}      {human_size(size) if size is not None else '…'}")
+            it.setFlags(it.flags() | Qt.ItemFlag.ItemIsUserCheckable)
+            it.setCheckState(Qt.CheckState.Unchecked if name in released else Qt.CheckState.Checked)
+            it.setData(Qt.ItemDataRole.UserRole, name)
+            it.setData(Qt.ItemDataRole.UserRole + 1, size or 0)
+            self.folder_list.addItem(it)
+        self.populating = False
+
+    def on_folder_toggled(self, item):
+        if self.populating or self.op_running:
+            return
+        name = item.data(Qt.ItemDataRole.UserRole)
+        size = human_size(item.data(Qt.ItemDataRole.UserRole + 1) or 0)
+        keep = item.checkState() == Qt.CheckState.Checked
+        msg = t("q_keep", folder=name, size=size) if keep else t("q_release", folder=name, size=size)
+        if QMessageBox.question(self, self.d.name, msg) != QMessageBox.StandardButton.Yes:
+            self.populating = True
+            item.setCheckState(Qt.CheckState.Unchecked if keep else Qt.CheckState.Checked)
+            self.populating = False
+            return
+        self.run_folder_op("keep" if keep else "release", name)
+
+    def run_folder_op(self, action, name):
+        self.op_running = True
+        self.folder_list.setEnabled(False)
+        self.bar.show()
+        self.op_label.setText(t("starting"))
+        p = QProcess(self)
+        p.setProcessChannelMode(QProcess.ProcessChannelMode.MergedChannels)
+
+        def on_out():
+            lines = bytes(p.readAll()).decode("utf-8", "replace").strip().splitlines()
+            if lines:
+                self.op_label.setText(lines[-1][:200])
+
+        def on_done(code, _status):
+            self.op_running = False
+            self.folder_list.setEnabled(True)
+            ok = code == 0
+            text = self.op_label.text()
+            self.tray.showMessage(self.d.name, text if ok else t("failed_with", detail=text),
+                                  QSystemTrayIcon.MessageIcon.Information if ok else QSystemTrayIcon.MessageIcon.Critical,
+                                  8000)
+            self.load_folders()
+            self.scan_local()
+            self.refresh()
+
+        p.readyReadStandardOutput.connect(on_out)
+        p.finished.connect(on_done)
+        p.start(sys.executable, ["-m", "nubetray", "folder", self.d.id, action, name])
+        self.op_proc = p
+
+    # ---- state ----
+    def is_paused(self):
+        return sh("systemctl", "--user", "is-active", self.d.timer_unit).stdout.strip() != "active"
+
+    def next_run(self):
+        try:
+            data = json.loads(sh("systemctl", "--user", "list-timers", self.d.timer_unit, "--all", "-o", "json").stdout or "[]")
+            nxt = data[0].get("next") if data else None
+            return nxt // 1_000_000 if nxt else None
+        except Exception:
+            return None
+
+    def summary(self):
+        key = {"active": "tip_syncing", "error": "tip_error", "paused": "tip_paused"}.get(self.state)
+        if key:
+            return t(key)
+        return t("tip_ok") + (f" ({ago(self.ts)})" if self.ts else "")
+
+    def refresh(self):
+        try:
+            props = sd_show(self.d.sync_unit, "ActiveState", "ExecMainExitTimestamp", "ExecMainStatus")
+            active = self.op_running or props.get("ActiveState") in ("activating", "active")
+            ts = epoch(props.get("ExecMainExitTimestamp"))
+            failed = props.get("ExecMainStatus", "0") not in ("0", "")
+            paused = self.is_paused()
+            if not active and props.get("ExecMainExitTimestamp") != self.last_exit:
+                self.last_exit = props.get("ExecMainExitTimestamp")
+                self.on_run_finished(not failed)
+
+            if active:
+                self.state, text = "active", "🔄 " + (t("working") if self.op_running else t("syncing"))
+            elif failed:
+                self.state, text = "error", "⚠ " + t("last_error")
+            elif paused:
+                self.state, text = "paused", "⏸ " + t("paused")
+            else:
+                self.state, text = "ok", "✔ " + t("up_to_date")
+            self.status.setText(text)
+            self.bar.setVisible(active)
+            self.ts = ts
+
+            mark = "✘" if failed else "✔"
+            self.v_last.setText(f"{clock(ts)}  ({ago(ts)})  {mark}" if ts else "—")
+            if active:
+                self.v_next.setText(t("in_progress"))
+            elif paused:
+                self.v_next.setText(t("paused_next"))
+            else:
+                nxt = self.next_run()
+                self.v_next.setText(f"{clock(nxt)}  ({inn(nxt)})" if nxt else "—")
+            self.b_pause.setText(t("resume") if paused else t("pause"))
+            self.b_sync.setEnabled(not active)
+
+            self.changes.clear()
+            events = parse_events(read_tail(self.d.log))
+            for hhmm, kind, direction, name in events:
+                self.changes.addItem(f"{hhmm}   {format_event(kind, direction, name)}")
+            if not events:
+                self.changes.addItem(t("no_changes"))
+            self.changed.emit()
+        except Exception as e:
+            print("refresh error:", e, file=sys.stderr, flush=True)
+
+    def on_run_finished(self, ok):
+        lines = last_run(read_tail(self.d.log))
+        text = "\n".join(lines)
+        manual, self.manual = self.manual, False
+        warn = QSystemTrayIcon.MessageIcon
+        if not ok:
+            if "Safety abort" in text or "too many deletes" in text.lower():
+                self.tray.showMessage(t("n_mass_title", name=self.d.name), t("n_mass_body", pct=self.d.max_delete),
+                                      warn.Critical, 15000)
+            else:
+                self.tray.showMessage(t("n_fail_title", name=self.d.name), t("n_fail_body"), warn.Critical, 10000)
+            return
+        if any(re.search(r"\.conflict\d+", line) for line in lines):
+            self.tray.showMessage(t("n_conflict_title", name=self.d.name), t("n_conflict_body"), warn.Warning, 10000)
+        elif manual:
+            self.tray.showMessage(self.d.name, t("n_done"), warn.Information, 3000)
+        self.scan_local()
+
+    def scan_local(self):
+        if self.local_busy:
+            return
+        self.local_busy = True
+
+        def work():
+            total = n = 0
+            for root_dir, _dirs, files in os.walk(self.d.local):
+                for f in files:
+                    try:
+                        total += os.lstat(os.path.join(root_dir, f)).st_size
+                        n += 1
+                    except OSError:
+                        pass
+            self.local_done.emit(total, n)
+
+        threading.Thread(target=work, daemon=True).start()
+
+    def on_local(self, total, n):
+        self.local_busy = False
+        self.v_local.setText(f"{human_size(total)}  ·  {t('files', n=n)}")
+
+    def scan_account(self):
+        threading.Thread(target=lambda: self.account_done.emit(rclone_about(self.d.remote)), daemon=True).start()
+
+    def on_account(self, info):
+        if not info:
+            self.v_acc.setText(t("offline"))
+            return
+        text = t("used_of", used=human_size(info.get("used", 0)), total=human_size(info.get("total", 0)))
+        self.v_acc.setText(f"{text}  {self.d.note}".strip())
+
+    # ---- actions ----
+    def sync_now(self):
+        if self.op_running or sd_show(self.d.sync_unit, "ActiveState").get("ActiveState") in ("activating", "active"):
+            return
+        self.manual = True
+        self.tray.showMessage(self.d.name, t("syncing"), QSystemTrayIcon.MessageIcon.Information, 1500)
+        QProcess.startDetached("systemctl", ["--user", "start", "--no-block", self.d.sync_unit])
+        QTimer.singleShot(800, self.refresh)
+
+    def toggle_pause(self):
+        sh("systemctl", "--user", "start" if self.is_paused() else "stop", self.d.timer_unit)
+        self.refresh()
+
+    def open_folder(self):
+        QDesktopServices.openUrl(QUrl.fromLocalFile(self.d.local))
+
+    def open_log(self):
+        QDesktopServices.openUrl(QUrl.fromLocalFile(self.d.log))
+
+    def interval_index(self):
+        try:
+            with open(self.dropin) as f:
+                m = re.search(r"OnUnitInactiveSec=(\d+)min", f.read())
+            mins = int(m.group(1)) if m else self.d.interval
+        except OSError:
+            mins = self.d.interval
+        return INTERVALS.index(mins) if mins in INTERVALS else 1
+
+    def set_interval(self, idx):
+        os.makedirs(self.dropin_dir, exist_ok=True)
+        with open(self.dropin, "w") as f:
+            f.write(f"[Timer]\nOnUnitInactiveSec=\nOnUnitInactiveSec={INTERVALS[idx]}min\n")
+        sh("systemctl", "--user", "daemon-reload")
+        if not self.is_paused():
+            sh("systemctl", "--user", "restart", self.d.timer_unit)
+        self.refresh()
+
+
+# --------------------------------------------------------------------- window
+class Window(QWidget):
+    def __init__(self, drives, tray, on_added=None):
+        super().__init__()
+        self.tray, self.on_added = tray, on_added
+        self.setWindowTitle("NubeTray")
+        self.setWindowIcon(asset_icon("nubetray.svg"))
+        self.setMinimumWidth(480)
+        lay = QVBoxLayout(self)
+        self.panels = []
+        self.tabs = None
+        if drives:
+            self.tabs = QTabWidget()
+            lay.addWidget(self.tabs)
+            for d in drives:
+                panel = (MountPanel if d.mode == "mount" else SyncPanel)(d, tray)
+                panel.changed.connect(self.update_tray)
+                self.panels.append(panel)
+                self.tabs.addTab(panel, QIcon(badge(d.name, 18)), d.name)
+        else:
+            msg = QLabel(t("no_drives"))
+            msg.setWordWrap(True)
+            lay.addWidget(msg)
+            lay.addStretch(1)
+        row = QHBoxLayout()
+        row.addStretch(1)
+        add = QPushButton(t("add_cloud"))
+        add.clicked.connect(self.add_cloud)
+        row.addWidget(add)
+        lay.addLayout(row)
+        self.update_tray()
+
+    def add_cloud(self):
+        from .wizard import SetupWizard
+        wiz = SetupWizard(self)
+        if wiz.exec() == SetupWizard.DialogCode.Accepted and self.on_added:
+            self.on_added()
+
+    def focus_drive(self, ident):
+        if not self.tabs:
+            return
+        for i, p in enumerate(self.panels):
+            if p.d.id == ident:
+                self.tabs.setCurrentIndex(i)
+
+    def update_tray(self):
+        states = [p.state for p in self.panels]
+        if "active" in states:
+            self.tray.setIcon(QIcon.fromTheme("emblem-synchronizing", asset_icon("nubetray-symbolic.svg")))
+        elif "error" in states:
+            self.tray.setIcon(QIcon.fromTheme("dialog-warning", asset_icon("nubetray-symbolic.svg")))
+        elif states and all(s == "paused" for s in states):
+            self.tray.setIcon(QIcon.fromTheme("media-playback-pause", asset_icon("nubetray-symbolic.svg")))
+        else:
+            self.tray.setIcon(asset_icon("nubetray-symbolic.svg"))
+        self.tray.setToolTip("\n".join(f"{p.d.name}: {p.summary()}" for p in self.panels) or "NubeTray")
+
+    def closeEvent(self, ev):
+        ev.ignore()
+        self.hide()
+
+
+def main():
+    if ipc.send("show"):
+        return 0  # already running: it brings its window to the front
+    app = QApplication(sys.argv)
+    app.setQuitOnLastWindowClosed(False)
+    app.setApplicationName("NubeTray")
+    app.setDesktopFileName("nubetray")
+    app.setWindowIcon(asset_icon("nubetray.svg"))
+    try:
+        from . import integration
+        integration.write_overlay_map(config.load())
+    except OSError:
+        pass
+    listener = ipc.Listener()
+    tray = QSystemTrayIcon(asset_icon("nubetray-symbolic.svg"))
+
+    def restart():
+        listener.server.close()
+        tray.hide()
+        os.execv(sys.executable, [sys.executable, "-m", "nubetray"])
+
+    win = Window(config.load(), tray, on_added=restart)
+
+    def show(ident=None):
+        for p in win.panels:
+            p.refresh()
+            for fn in ("scan_local", "scan_cache"):
+                if hasattr(p, fn):
+                    getattr(p, fn)()
+        if ident:
+            win.focus_drive(ident)
+        win.show()
+        win.raise_()
+        win.activateWindow()
+
+    listener.received.connect(lambda msg: show(msg.split(":", 1)[1] if msg.startswith("show:") else None))
+
+    menu = QMenu()
+    entries = [(t("show_panel"), lambda: show()), (t("sync_all"), lambda: [p.sync_now() for p in win.panels]),
+               (t("add_cloud"), lambda: (show(), win.add_cloud()))]
+    for label, fn in entries:
+        a = QAction(label)
+        a.triggered.connect(fn)
+        menu.addAction(a)
+    menu.addSeparator()
+    for p in win.panels:
+        a = QAction(t("open_named", name=p.d.name))
+        a.triggered.connect(p.open_folder)
+        menu.addAction(a)
+    menu.addSeparator()
+    for p in win.panels:
+        a = QAction(t("log_named", name=p.d.name))
+        a.triggered.connect(p.open_log)
+        menu.addAction(a)
+    menu.addSeparator()
+    quit_action = QAction(t("quit"))
+    quit_action.triggered.connect(app.quit)
+    menu.addAction(quit_action)
+    tray.setContextMenu(menu)
+    tray.activated.connect(
+        lambda reason: (win.hide() if win.isVisible() else show())
+        if reason == QSystemTrayIcon.ActivationReason.Trigger else None)
+    tray.show()
+    return app.exec()

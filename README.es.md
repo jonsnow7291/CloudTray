@@ -1,0 +1,154 @@
+# NubeTray
+
+Un panel de bandeja del sistema para [rclone](https://rclone.org) en Linux. Gestiona nubes de dos formas y muestra su
+estado en una sola ventana:
+
+- **Montaje** (bajo demanda): toda la nube aparece en una carpeta, los archivos se descargan al abrirlos y una caché con
+  tope de tamaño guarda lo que usas. Útil para nubes grandes que no quieres duplicar en el disco.
+- **Sincronización** (copia en dos sentidos): una copia local que se mantiene al día cada N minutos con `rclone bisync`,
+  con **control por carpeta**: marca una carpeta como *solo en la nube* para liberar su espacio local sin borrarla de la
+  nube.
+
+Pensado para Google Drive y Proton Drive, pero debería servir cualquier remoto de rclone que admita montaje o bisync.
+
+## Características
+
+- Icono de bandeja con el estado (al día / sincronizando / pausado / error) y un panel por nube.
+- Montajes: cuánto se usa de la caché, qué archivos ya están descargados (y cuáles solo en parte) y liberar la caché con un clic.
+- Sincronizaciones: última y próxima pasada, tamaño local, uso de la cuenta, cambios recientes (↑ subido, ↓ bajado,
+  🗑 borrado), pausar y reanudar, cambiar el intervalo y sincronizar ahora.
+- Interruptor por carpeta **en este equipo / solo en la nube**. Antes de quitar una carpeta del disco, sube los cambios
+  pendientes y verifica que todo está en la nube.
+- Los montajes muestran el **progreso de las descargas**: una sección Transferencias en el panel (archivo, barra, velocidad y
+  tiempo restante) y, para las que duran más de un par de segundos, una notificación con barra de progreso. Los datos
+  salen de la API de control remoto de rclone, que cada montaje expone en un socket unix dentro de tu carpeta de ejecución.
+- Seguridad: la sincronización se detiene si se fueran a borrar de golpe más de un porcentaje configurable de archivos.
+- Notificaciones de escritorio para fallos, conflictos y borrados masivos detenidos.
+- Todo corre como unidades `systemd --user`: cerrar el icono no detiene la sincronización.
+- Inglés y español (según tu idioma del sistema).
+
+## Requisitos
+
+- Linux con systemd y bandeja del sistema (KDE Plasma, GNOME con la extensión AppIndicator, etc.)
+- `rclone` (se recomienda 1.66 o superior) y `fuse3` para los montajes
+- Python 3.11+ y PyQt6
+
+En Arch: `sudo pacman -S rclone fuse3 python-pyqt6`
+
+## Instalación
+
+```
+git clone https://github.com/jonsnow7291/CloudTray && cd CloudTray
+pip install --user .
+```
+
+En `packaging/PKGBUILD` hay una receta de paquete para Arch.
+
+## Configuración inicial
+
+1. Crea los remotos de rclone que quieras (`rclone config`). Para Google Drive, crea tu propio Client ID de OAuth:
+   [docs/google-client-id.md](docs/google-client-id.md).
+2. Genera el archivo de ejemplo y edítalo:
+   ```
+   nubetray init
+   $EDITOR ~/.config/nubetray/config.toml
+   ```
+3. Instala las unidades de systemd. Los montajes arrancan al momento:
+   ```
+   nubetray install-units
+   ```
+4. Para cada nube en modo `sync`, descarga la copia inicial una vez (también activa su temporizador):
+   ```
+   nubetray first-sync proton
+   ```
+5. Abre la bandeja (añade `packaging/nubetray.desktop` a tu autoinicio para que arranque con la sesión):
+   ```
+   nubetray
+   ```
+
+La carpeta local de un montaje debe estar vacía antes de montar.
+
+## Configuración
+
+`~/.config/nubetray/config.toml`, una tabla `[[drive]]` por nube:
+
+| Clave | Aplica a | Significado |
+|---|---|---|
+| `name` | todas | Nombre que se muestra en el panel |
+| `remote` | todas | Nombre del remoto de rclone, p. ej. `gdrive:` |
+| `mode` | todas | `mount` o `sync` |
+| `local` | todas | Carpeta local (`~` se expande) |
+| `web` | todas | URL del botón "En la web" |
+| `note` | todas | Texto opcional junto al uso de la cuenta |
+| `rclone_flags` | todas | Opciones extra de rclone, como lista |
+| `cache_size` | mount | Tope de la caché local, p. ej. `5G` |
+| `interval` | sync | Minutos entre pasadas (se cambia también desde el panel) |
+| `compare` | sync | Valor de `--compare` para bisync (por defecto `size,modtime`) |
+| `max_delete` | sync | Detener si una pasada borraría más de este % |
+
+Las unidades se generan a partir de este archivo; tras editarlo, ejecuta de nuevo `nubetray install-units`.
+
+## Carpetas solo en la nube
+
+En una sincronización, borrar un archivo de la carpeta local también lo borra en la nube. Para liberar espacio *sin*
+borrar de la nube, desmarca la carpeta en el panel, o:
+
+```
+nubetray folder proton release "Nombre de la carpeta"   # quita la copia local y la deja en la nube
+nubetray folder proton keep    "Nombre de la carpeta"   # la vuelve a descargar y sincronizar
+```
+
+Las carpetas excluidas se guardan en `~/.config/nubetray/<nube>.filters`. Cambiar las exclusiones obliga a bisync a
+rehacer su base (`--resync`); NubeTray lo hace por ti.
+
+Solo se pueden alternar carpetas de primer nivel. Los archivos sueltos en la raíz siempre se mantienen en local.
+
+## Iconos en Dolphin (KDE)
+
+`nubetray install-integration` agrega un submenú **NubeTray** al menú contextual de Dolphin. Un plugin opcional agrega
+iconos que indican si cada archivo de un montaje está descargado, a medias o solo en la nube; ver
+[plugin/README.md](plugin/README.md).
+
+## Quitar una nube
+
+Desde el panel: abre la pestaña de la nube y usa **Quitar esta nube…**. O desde una terminal:
+
+```
+nubetray remove proton                    # deja de gestionarla y conserva la copia local
+nubetray remove proton --delete-local     # borra también la copia local (antes sube lo pendiente)
+nubetray remove proton --delete-remote    # borra también el inicio de sesión de rclone
+```
+
+Quitar una nube elimina sus unidades de systemd, su entrada en `config.toml`, sus exclusiones, registros y cachés.
+**Los archivos de la nube nunca se borran.** El remoto de rclone se conserva salvo que pidas `--delete-remote`.
+
+## Limitaciones
+
+- `rclone bisync` sigue marcado como beta por rclone. Haz copias de lo que no puedas perder.
+- El backend de Proton Drive en rclone no es una API oficial de Proton y puede romperse si Proton cambia su servicio.
+- Google Drive: los Docs/Sheets/Slides se exportan como `.docx`/`.xlsx`/`.pptx` en montaje y se omiten en sincronización.
+  Los accesos directos se omiten.
+- Un montaje necesita internet para los archivos que no están en caché.
+- En los montajes, el uso de la caché se calcula leyendo el directorio de caché de rclone (`~/.cache/rclone/vfs`).
+
+## Desarrollo
+
+```
+python -m unittest discover -s tests
+python -m nubetray            # ejecutar desde el código fuente
+```
+
+Define `NUBETRAY_CONFIG_DIR`, `NUBETRAY_STATE_DIR` y `NUBETRAY_CACHE_DIR` para probarlo sin tocar tu configuración real.
+
+## Contribuir
+
+Haz un fork del repositorio y abre un pull request. Preparación y reglas: [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Aviso
+
+NubeTray es un proyecto independiente. No está afiliado ni respaldado por Google, Proton ni el proyecto rclone. Los
+nombres de producto son marcas de sus respectivos dueños y se usan solo para describir la compatibilidad.
+
+## Licencia
+
+MIT, ver [LICENSE](LICENSE).

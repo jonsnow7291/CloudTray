@@ -1,0 +1,153 @@
+# NubeTray
+
+A small system tray panel for [rclone](https://rclone.org) on Linux. It manages cloud drives in two ways and shows
+their state in one window:
+
+- **Mount** (on demand): the whole drive appears in a folder, files are downloaded when you open them, and a
+  size-limited cache keeps what you use. Good for large drives you don't want duplicated on disk.
+- **Sync** (two-way copy): a local copy kept in sync every N minutes with `rclone bisync`, with **per-folder
+  control**: mark a folder as *cloud-only* to free its local space without deleting it from the cloud.
+
+Written for Google Drive and Proton Drive, but any rclone remote that supports mounting or bisync should work.
+
+## Features
+
+- Tray icon with status (synced / syncing / paused / error) and a panel per drive.
+- Mount drives: how much of the cache is used, which files are already downloaded (and which only partially), free
+  the cache with one click.
+- Sync drives: last and next run, local size, account usage, recent changes (↑ uploaded, ↓ downloaded, 🗑 deleted),
+  pause / resume, change the interval, sync now.
+- Per-folder **keep on this computer / cloud-only** toggle. Before a folder is removed locally, NubeTray uploads
+  pending changes and verifies that everything is in the cloud.
+- Mount drives show **download progress**: a Transfers section in the panel (file, progress bar, speed, time left) and,
+  for transfers that last more than a couple of seconds, a desktop notification with a progress bar. The data comes from
+  rclone's remote-control API, which each mount exposes on a unix socket inside your runtime directory.
+- Safety: sync runs abort if more than a configurable percentage of files would be deleted at once.
+- Desktop notifications for failures, conflicts and aborted mass deletes.
+- Everything runs as `systemd --user` units; closing the tray icon does not stop syncing.
+- English and Spanish (follows your locale).
+
+## Requirements
+
+- Linux with systemd, a system tray (KDE Plasma, GNOME with AppIndicator extension, etc.)
+- `rclone` (1.66 or newer recommended), `fuse3` for mounts
+- Python 3.11+ and PyQt6
+
+On Arch: `sudo pacman -S rclone fuse3 python-pyqt6`
+
+## Install
+
+```
+git clone https://github.com/jonsnow7291/CloudTray && cd CloudTray
+pip install --user .
+```
+
+An Arch package recipe is in `packaging/PKGBUILD`.
+
+## Setup
+
+1. Create the rclone remotes you want (`rclone config`). For Google Drive, create your own OAuth client ID — see
+   [docs/google-client-id.md](docs/google-client-id.md).
+2. Write the example config and edit it:
+   ```
+   nubetray init
+   $EDITOR ~/.config/nubetray/config.toml
+   ```
+3. Install the systemd units. Mount drives start right away:
+   ```
+   nubetray install-units
+   ```
+4. For each `sync` drive, download the initial copy once (this also starts its timer):
+   ```
+   nubetray first-sync proton
+   ```
+5. Start the tray (add `packaging/nubetray.desktop` to your autostart to launch it at login):
+   ```
+   nubetray
+   ```
+
+A mount drive's local folder must be empty before mounting.
+
+## Configuration
+
+`~/.config/nubetray/config.toml`, one `[[drive]]` table per cloud:
+
+| Key | Applies to | Meaning |
+|---|---|---|
+| `name` | all | Label shown in the panel |
+| `remote` | all | rclone remote name, e.g. `gdrive:` |
+| `mode` | all | `mount` or `sync` |
+| `local` | all | Local folder (`~` is expanded) |
+| `web` | all | URL opened by the "On the web" button |
+| `note` | all | Optional text shown after the account usage |
+| `rclone_flags` | all | Extra rclone flags, as a list |
+| `cache_size` | mount | Max local cache, e.g. `5G` |
+| `interval` | sync | Minutes between runs (changeable from the panel) |
+| `compare` | sync | `--compare` value for bisync (default `size,modtime`) |
+| `max_delete` | sync | Abort if a run would delete more than this % |
+
+Units are generated from this file; after editing it run `nubetray install-units` again.
+
+## Cloud-only folders
+
+For a sync drive, deleting a file in the local folder also deletes it in the cloud. To free space *without* deleting
+from the cloud, untick the folder in the panel, or:
+
+```
+nubetray folder proton release "Folder name"   # remove the local copy, keep it in the cloud
+nubetray folder proton keep    "Folder name"   # download it again and keep it in sync
+```
+
+Excluded folders are listed in `~/.config/nubetray/<drive>.filters`. Changing the exclusions makes bisync rebuild its
+baseline (`--resync`); NubeTray does this for you.
+
+Only top-level folders can be toggled. Files at the root of the drive are always kept locally.
+
+## Dolphin badges (KDE)
+
+`nubetray install-integration` adds a **NubeTray** submenu to Dolphin's context menu. An optional plugin adds badges that
+show whether each file of a mount is downloaded, partial or cloud-only; see [plugin/README.md](plugin/README.md).
+
+## Removing a cloud
+
+From the panel: open the cloud's tab and use **Remove this cloud…**. Or from a terminal:
+
+```
+nubetray remove proton                    # stop managing it, keep the local copy
+nubetray remove proton --delete-local     # also delete the local copy (pending changes are uploaded first)
+nubetray remove proton --delete-remote    # also delete the rclone login
+```
+
+Removing a cloud deletes its systemd units, its entry in `config.toml`, its exclusions, logs and caches. **Files in the
+cloud are never deleted.** The rclone remote is kept unless you ask for `--delete-remote`.
+
+## Limitations
+
+- `rclone bisync` is still marked beta upstream. Keep backups of anything you cannot lose.
+- The Proton Drive backend in rclone is not an official Proton API and can break when Proton changes its service.
+- Google Drive: Google Docs/Sheets/Slides are exported as `.docx`/`.xlsx`/`.pptx` in mount mode and skipped in sync
+  mode. Shortcuts are skipped.
+- A mount needs internet for files that are not cached.
+- Mount drives show cache usage by reading rclone's cache directory (`~/.cache/rclone/vfs`).
+
+## Development
+
+```
+python -m unittest discover -s tests
+python -m nubetray            # run from the source tree
+```
+
+Set `NUBETRAY_CONFIG_DIR`, `NUBETRAY_STATE_DIR` and `NUBETRAY_CACHE_DIR` to try it without touching your real setup.
+
+## Contributing
+
+Fork the repository and open a pull request. Setup and rules: [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Disclaimer
+
+NubeTray is an independent project. It is not affiliated with or endorsed by Google, Proton or the rclone project.
+Product names are trademarks of their respective owners and are used only to describe compatibility.
+
+## License
+
+MIT, see [LICENSE](LICENSE).
