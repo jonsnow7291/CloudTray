@@ -107,6 +107,8 @@ class RemoveDialog(QDialog):
         self.local.setVisible(d.mode == "sync")
         self.local_hint.setVisible(d.mode == "sync")
         self.remote = QCheckBox(t("r_disconnect"))
+        # an offline copy that stays behind would look synced and not be: delete it unless told otherwise
+        self.local.setChecked(d.mode == "sync" and d.remote.endswith("/"))
         remote_hint = self.hint(t("r_disconnect_hint"))
         for widget in (self.local, self.local_hint, self.remote, remote_hint):
             lay.addWidget(widget)
@@ -142,7 +144,8 @@ class RemoveDialog(QDialog):
         return label
 
     def delete_local(self):
-        return self.local.isVisible() and self.local.isChecked()
+        # isHidden, not isVisible: this is read after the dialog has closed, when nothing is visible any more
+        return not self.local.isHidden() and self.local.isChecked()
 
     def delete_remote(self):
         return self.remote.isChecked()
