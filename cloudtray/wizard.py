@@ -116,6 +116,11 @@ class ProviderPage(QWizardPage):
             rb = QRadioButton(p["label"] or t("w_existing"))
             self.group.addButton(rb, i)
             lay.addWidget(rb)
+            if p["key"] != "existing":
+                hint = QLabel(t(f"w_hint_{p['key']}"))
+                hint.setWordWrap(True)
+                hint.setStyleSheet("margin-left: 26px; font-size: 9pt; font-style: italic")
+                lay.addWidget(hint)
             if i == 0:
                 rb.setChecked(True)
         lay.addStretch(1)

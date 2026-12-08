@@ -19,10 +19,12 @@ from PyQt6.QtWidgets import (
 
 from .autosplit import AutoSplit
 from .backupview import BackupView
+from . import welcome
 from . import actions, activity, config, downloads, health, instant, ipc, offline
 from .config import CACHE_DIR, RCLONE_CACHE, SYSTEMD_DIR
 from .i18n import t
 from .settings import SettingsDialog
+from .welcome import WelcomeView
 from .offlineview import OfflineView
 from .trashview import TrashView
 from .util import (
@@ -156,6 +158,7 @@ class RemoveDialog(QDialog):
         return self.complete.isChecked()
 
 
+FIRST_CLOUD = "CLOUDTRAY_FIRST_CLOUD"
 REOPEN = "CLOUDTRAY_REOPEN"  # set across a reload when the panel was open
 PEEK_BYTES = 256 * 1024  # same limit as the Dolphin plugin
 
@@ -953,26 +956,32 @@ class Window(QWidget):
                 timer.timeout.connect(banner.check)
                 timer.start(60_000)
                 QTimer.singleShot(5000, banner.check)
-            gear = QToolButton()
-            gear.setIcon(QIcon.fromTheme("configure", asset_icon("gear.svg")))
-            gear.setToolTip(t("settings"))
-            gear.setAutoRaise(True)
-            gear.clicked.connect(self.open_settings)
-            self.tabs.setCornerWidget(gear, Qt.Corner.TopRightCorner)
+            self.tabs.setCornerWidget(self.gear_button(), Qt.Corner.TopRightCorner)
             self.add_tabs(drives)
             self.tabs.addTab(BackupView(drives), QIcon.fromTheme("document-save"), t("tab_backups"))
         else:
-            msg = QLabel(t("no_drives"))
-            msg.setWordWrap(True)
-            lay.addWidget(msg)
-            lay.addStretch(1)
-        row = QHBoxLayout()
-        row.addStretch(1)
-        add = QPushButton(t("add_cloud"))
-        add.clicked.connect(self.add_cloud)
-        row.addWidget(add)
-        lay.addLayout(row)
+            self.setMinimumHeight(420)
+            top = QHBoxLayout()
+            top.addStretch(1)
+            top.addWidget(self.gear_button())  # the language can be chosen from the very start
+            lay.addLayout(top)
+            lay.addWidget(WelcomeView(self.add_cloud))
+        if drives:
+            row = QHBoxLayout()
+            row.addStretch(1)
+            add = QPushButton(t("add_cloud"))
+            add.clicked.connect(self.add_cloud)
+            row.addWidget(add)
+            lay.addLayout(row)
         self.update_tray()
+
+    def gear_button(self):
+        gear = QToolButton()
+        gear.setIcon(QIcon.fromTheme("configure", asset_icon("gear.svg")))
+        gear.setToolTip(t("settings"))
+        gear.setAutoRaise(True)
+        gear.clicked.connect(self.open_settings)
+        return gear
 
     def open_settings(self):
         dialog = SettingsDialog(self)
@@ -982,7 +991,10 @@ class Window(QWidget):
     def add_cloud(self):
         from .wizard import SetupWizard
         wiz = SetupWizard(self)
+        first = not self.panels
         if wiz.exec() == SetupWizard.DialogCode.Accepted and self.on_added:
+            if first:
+                os.environ[FIRST_CLOUD] = "1"  # explain the next steps once the panel reloads
             self.on_added()
 
     def add_tabs(self, drives):
@@ -1131,4 +1143,9 @@ def main():
     if place:
         show()
         win.go_to(place)
+    elif welcome.first_launch_pending():
+        show()  # right after installing, an icon next to the clock alone looks like nothing happened
+    if os.environ.pop(FIRST_CLOUD, None) and win.panels:
+        show()
+        welcome.next_steps(win.panels[0].d, win)
     return app.exec()
