@@ -68,6 +68,14 @@ public:
         auto *menu = new QMenu(QStringLiteral("CloudTray"), parentWidget);
         menu->setIcon(QIcon::fromTheme(QStringLiteral("cloudtray")));
         QMenu *target = menu; // where add() puts the next action
+        QMenu *downloads = nullptr;
+        auto toDownloads = [&] {
+            if (!downloads) {
+                downloads = menu->addMenu(QIcon::fromTheme(QStringLiteral("folder-download")),
+                                          es ? QStringLiteral("Descargas") : QStringLiteral("Downloads"));
+            }
+            target = downloads;
+        };
         auto add = [&](const QString &action, const QString &icon, const QString &text) {
             QAction *a = target->addAction(QIcon::fromTheme(icon), text);
             connect(a, &QAction::triggered, this, [action, paths] {
@@ -76,10 +84,12 @@ public:
             });
         };
         if (!anyForeign && (allMount || allTopFolder)) {
+            toDownloads();
             add(QStringLiteral("free"), QStringLiteral("edit-clear-all"),
                 es ? QStringLiteral("Liberar espacio (dejar solo en la nube)") : QStringLiteral("Free up space (keep only in the cloud)"));
         }
         if (allMount && allGdocs) {
+            target = menu;
             add(QStringLiteral("convert"), QStringLiteral("document-edit"),
                 es ? QStringLiteral("Convertir en copia editable") : QStringLiteral("Convert to an editable copy"));
             if (!anyForeign) {
@@ -96,10 +106,23 @@ public:
             return {menu->menuAction()};
         }
         if (allMount) {
+            toDownloads();
             add(QStringLiteral("download"), QStringLiteral("download"),
                 es ? QStringLiteral("Descargar ahora (mantener en caché)") : QStringLiteral("Download now (keep in cache)"));
         }
         const QString root = paths.size() == 1 ? rootOf(paths.first(), state.value(QStringLiteral("mounts")).toArray()) : QString();
+        if (!root.isEmpty() && paths.first() != root && QFileInfo(paths.first()).isDir()
+            && !isKeptOffline(paths.first(), state.value(QStringLiteral("mounts")).toArray())) {
+            toDownloads();
+            add(QStringLiteral("offline"), QStringLiteral("folder-download"),
+                es ? QStringLiteral("Disponible sin conexión…") : QStringLiteral("Make available offline…"));
+        }
+        if (!root.isEmpty() && isKeptOffline(paths.first(), state.value(QStringLiteral("mounts")).toArray())) {
+            toDownloads();
+            add(QStringLiteral("open-offline"), QStringLiteral("folder-open"),
+                es ? QStringLiteral("Abrir copia sin conexión") : QStringLiteral("Open offline copy"));
+        }
+        target = menu;
         if (!root.isEmpty() && paths.first() != root) {
             target = menu->addMenu(QIcon::fromTheme(QStringLiteral("document-share")),
                                    es ? QStringLiteral("Enlaces") : QStringLiteral("Links"));
@@ -108,15 +131,6 @@ public:
             add(QStringLiteral("share"), QStringLiteral("document-share"),
                 es ? QStringLiteral("Compartir con cualquiera que tenga el enlace…") : QStringLiteral("Share with anyone who has the link…"));
             target = menu;
-        }
-        if (!root.isEmpty() && paths.first() != root && QFileInfo(paths.first()).isDir()
-            && !isKeptOffline(paths.first(), state.value(QStringLiteral("mounts")).toArray())) {
-            add(QStringLiteral("offline"), QStringLiteral("folder-download"),
-                es ? QStringLiteral("Disponible sin conexión…") : QStringLiteral("Make available offline…"));
-        }
-        if (!root.isEmpty() && isKeptOffline(paths.first(), state.value(QStringLiteral("mounts")).toArray())) {
-            add(QStringLiteral("open-offline"), QStringLiteral("folder-open"),
-                es ? QStringLiteral("Abrir copia sin conexión") : QStringLiteral("Open offline copy"));
         }
         add(QStringLiteral("show"), QStringLiteral("cloudtray"), es ? QStringLiteral("Abrir en CloudTray") : QStringLiteral("Open in CloudTray"));
         return {menu->menuAction()};

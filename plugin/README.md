@@ -31,7 +31,8 @@ cloudtray install-integration               # installs the badge icons and the m
 Dolphin only searches the system plugin directory, hence `sudo`. Restart Dolphin afterwards. Badges refresh when the
 folder is reloaded (F5).
 
-The context menu plugin (`cloudtray_menu.so`) shows the CloudTray submenu only inside managed folders. Without
+The context menu plugin (`cloudtray_menu.so`) shows the CloudTray submenu only inside managed folders, with the
+download options grouped under **Downloads** and the link options under **Links**. Without
 it, `install-integration` falls back to a static menu that KDE shows everywhere.
 
 ## How Dolphin loads it
