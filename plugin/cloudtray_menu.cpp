@@ -109,11 +109,37 @@ public:
                 es ? QStringLiteral("Compartir con cualquiera que tenga el enlace…") : QStringLiteral("Share with anyone who has the link…"));
             target = menu;
         }
+        if (!root.isEmpty() && paths.first() != root && QFileInfo(paths.first()).isDir()
+            && !isKeptOffline(paths.first(), state.value(QStringLiteral("mounts")).toArray())) {
+            add(QStringLiteral("offline"), QStringLiteral("folder-download"),
+                es ? QStringLiteral("Disponible sin conexión…") : QStringLiteral("Make available offline…"));
+        }
+        if (!root.isEmpty() && isKeptOffline(paths.first(), state.value(QStringLiteral("mounts")).toArray())) {
+            add(QStringLiteral("open-offline"), QStringLiteral("folder-open"),
+                es ? QStringLiteral("Abrir copia sin conexión") : QStringLiteral("Open offline copy"));
+        }
         add(QStringLiteral("show"), QStringLiteral("cloudtray"), es ? QStringLiteral("Abrir en CloudTray") : QStringLiteral("Open in CloudTray"));
         return {menu->menuAction()};
     }
 
 private:
+    // True if `path` has an always-local copy that really exists.
+    static bool isKeptOffline(const QString &path, const QJsonArray &mounts)
+    {
+        for (const QJsonValue &v : mounts) {
+            const QString local = QDir::cleanPath(v.toObject().value(QStringLiteral("local")).toString());
+            const QJsonArray folders = v.toObject().value(QStringLiteral("offline")).toArray();
+            for (const QJsonValue &f : folders) {
+                const QString folder = local + QLatin1Char('/') + f.toObject().value(QStringLiteral("path")).toString();
+                if ((path == folder || path.startsWith(folder + QLatin1Char('/')))
+                    && QFileInfo::exists(f.toObject().value(QStringLiteral("local")).toString() + path.mid(folder.size()))) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
     // Written by the CloudTray tray: Google documents that belong to other people.
     static QStringList foreignPaths(const QJsonArray &mounts)
     {

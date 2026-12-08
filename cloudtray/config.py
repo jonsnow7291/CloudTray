@@ -67,11 +67,16 @@ class Drive:
     rclone_flags: list = field(default_factory=list)
 
     def __post_init__(self):
-        if not self.remote.endswith(":"):
+        if ":" not in self.remote:
             self.remote += ":"
         if self.mode not in ("mount", "sync"):
             raise ValueError(f"{self.name}: mode must be 'mount' or 'sync'")
         self.local = os.path.expanduser(self.local)
+
+    @property
+    def base_remote(self):
+        """The rclone remote itself, without the folder some drives point to."""
+        return self.remote.split(":", 1)[0] + ":"
 
     @property
     def id(self):

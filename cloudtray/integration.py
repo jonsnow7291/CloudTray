@@ -47,9 +47,16 @@ OVERLAY_FILE = f"{STATE_DIR}/overlay.json"
 EMBLEM_DIR = f"{HOME}/.local/share/icons/hicolor/scalable/emblems"
 
 
+def _offline_folders(mount, drives):
+    """Folders of a mount that also have an always-local synced copy."""
+    return [{"path": d.remote[len(mount.remote):].strip("/"), "local": d.local} for d in drives
+            if d.mode == "sync" and d.remote.endswith("/") and d.remote.startswith(mount.remote)]
+
+
 def write_overlay_map(drives):
     """Tell the Dolphin overlay plugin which folders are rclone mounts."""
-    mounts = [{"local": d.local, "remote": d.remote.rstrip(":"), "foreign": f"{STATE_DIR}/{d.id}.foreign.json"}
+    mounts = [{"local": d.local, "remote": d.remote.rstrip(":"), "foreign": f"{STATE_DIR}/{d.id}.foreign.json",
+               "offline": _offline_folders(d, drives)}
               for d in drives if d.mode == "mount"]
     syncs = [{"local": d.local} for d in drives if d.mode == "sync"]
     os.makedirs(os.path.dirname(OVERLAY_FILE), exist_ok=True)

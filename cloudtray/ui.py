@@ -12,13 +12,15 @@ from pathlib import Path
 from PyQt6.QtCore import QObject, QProcess, QRect, Qt, QTimer, QUrl, pyqtSignal
 from PyQt6.QtGui import QAction, QColor, QDesktopServices, QFont, QIcon, QPainter, QPixmap
 from PyQt6.QtWidgets import (
+    QStackedWidget,
     QApplication, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QGridLayout, QHBoxLayout, QLabel, QListWidget, QListWidgetItem, QMenu,
     QMessageBox, QProgressBar, QPushButton, QSystemTrayIcon, QTabWidget, QVBoxLayout, QWidget,
 )
 
-from . import actions, activity, config, downloads, health, ipc
+from . import actions, activity, config, downloads, health, ipc, offline
 from .config import CACHE_DIR, RCLONE_CACHE, SYSTEMD_DIR
 from .i18n import t
+from .offlineview import OfflineView
 from .util import (
     is_temporary,
     ago, clock, epoch, format_event, human_size, inn, last_run, parse_events, read_tail,
@@ -26,7 +28,7 @@ from .util import (
 )
 
 ASSETS = Path(__file__).parent / "assets"
-INTERVALS = [5, 10, 30, 60]
+INTERVALS = [5, 10, 15, 30, 60]
 
 
 def asset_icon(name):
@@ -133,7 +135,8 @@ class RemoveMixin:
 
     def remove_row(self):
         row = QHBoxLayout()
-        button = QPushButton(t("r_button"))
+        copy = self.d.mode == "sync" and self.d.remote.endswith("/")
+        button = QPushButton(t("r_button_offline" if copy else "r_button"))
         button.setFlat(True)
         button.setStyleSheet("color: #c0392b")
         button.clicked.connect(self.remove_cloud)
@@ -470,8 +473,10 @@ class SyncPanel(RemoveMixin, QWidget):
             w.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         grid.setColumnStretch(1, 1)
         root.addLayout(grid)
+        self.account_row = [grid.itemAtPosition(3, 0).widget(), self.v_acc]
 
-        root.addWidget(QLabel(f"<b>{t('folders')}</b>  <span style='color:gray'>{t('folders_hint')}</span>"))
+        self.folder_title = QLabel(f"<b>{t('folders')}</b>  <span style='color:gray'>{t('folders_hint')}</span>")
+        root.addWidget(self.folder_title)
         self.folder_list = QListWidget()
         self.folder_list.setMinimumHeight(130)
         self.folder_list.itemChanged.connect(self.on_folder_toggled)
@@ -480,7 +485,9 @@ class SyncPanel(RemoveMixin, QWidget):
         self.op_label.setWordWrap(True)
         root.addWidget(self.op_label)
 
-        root.addWidget(QLabel(f"<b>{t('recent_changes')}</b>"))
+        self.compact = False
+        self.changes_title = QLabel(f"<b>{t('recent_changes')}</b>")
+        root.addWidget(self.changes_title)
         self.changes = QListWidget()
         self.changes.setMinimumHeight(90)
         self.changes.setMaximumHeight(120)
@@ -521,6 +528,13 @@ class SyncPanel(RemoveMixin, QWidget):
         self.scan_local()
         self.scan_account()
         self.load_folders()
+
+    def set_compact(self):
+        """Used under the offline tree, which already shows the contents."""
+        self.compact = True
+        for widget in (self.folder_title, self.folder_list, self.op_label, self.changes_title, self.changes,
+                       *self.account_row):
+            widget.hide()
 
     # ---- folders ----
     def load_folders(self):
@@ -570,6 +584,9 @@ class SyncPanel(RemoveMixin, QWidget):
             it.setData(Qt.ItemDataRole.UserRole + 1, size or 0)
             self.folder_list.addItem(it)
         self.populating = False
+        self.folder_title.setVisible(bool(data) and not self.compact)  # a folder without subfolders has nothing to choose
+        self.folder_list.setVisible(bool(data) and not self.compact)
+        self.changes.setMaximumHeight(120 if data else 16_777_215)  # take the room the folders leave
 
     def on_folder_toggled(self, item):
         if self.populating or self.op_running:
@@ -669,7 +686,7 @@ class SyncPanel(RemoveMixin, QWidget):
             self.b_sync.setEnabled(not active)
 
             self.changes.clear()
-            events = parse_events(read_tail(self.d.log))
+            events = [e for e in parse_events(read_tail(self.d.log)) if offline.MARKER not in e[3]]
             for hhmm, kind, direction, name in events:
                 self.changes.addItem(f"{hhmm}   {format_event(kind, direction, name)}")
             if not events:
@@ -684,7 +701,7 @@ class SyncPanel(RemoveMixin, QWidget):
         manual, self.manual = self.manual, False
         warn = QSystemTrayIcon.MessageIcon
         if not ok:
-            if "Safety abort" in text or "too many deletes" in text.lower():
+            if "too many deletes" in text.lower():
                 self.tray.showMessage(t("n_mass_title", name=self.d.name), t("n_mass_body", pct=self.d.max_delete),
                                       warn.Critical, 15000)
             else:
@@ -795,7 +812,7 @@ class ProblemBanner(QWidget):
             message = t(key, name=self.d.name, since=ago(int(last_ok)))
             fixable = problem == "auth" and health.can_reconnect(self.d)
             if problem == "auth" and not fixable:
-                message += " " + t("p_manual", remote=self.d.remote)
+                message += " " + t("p_manual", remote=self.d.base_remote)
             self.text.setText(message)
             self.button.setVisible(fixable)
             if notify:
@@ -817,11 +834,49 @@ class ProblemBanner(QWidget):
                 self.text.setText(t("p_reconnected"))
                 QTimer.singleShot(8000, self.check)
             else:
-                self.text.setText(t("p_reconnect_failed", remote=self.d.remote))
+                self.text.setText(t("p_reconnect_failed", remote=self.d.base_remote))
 
         p.finished.connect(done)
-        p.start("rclone", ["config", "reconnect", self.d.remote, "--auto-confirm"])
+        p.start("rclone", ["config", "reconnect", self.d.base_remote, "--auto-confirm"])
         QTimer.singleShot(300_000, p.kill)  # the browser login was abandoned
+
+
+class Switcher(QWidget):
+    """Equal-width buttons that choose which page is shown (a segmented control)."""
+
+    STYLE = """
+        QPushButton[segment="true"] { padding: 7px; border: 1px solid palette(mid); background: palette(button); }
+        QPushButton[segment="true"]:checked { background: palette(highlight); color: palette(highlighted-text);
+                              border-color: palette(highlight); font-weight: bold; }
+        QPushButton[segment="true"]#first { border-top-left-radius: 6px; border-bottom-left-radius: 6px; }
+        QPushButton[segment="true"]#last { border-top-right-radius: 6px; border-bottom-right-radius: 6px; }
+    """
+
+    def __init__(self, pages):
+        super().__init__()
+        lay = QVBoxLayout(self)
+        row = QHBoxLayout()
+        row.setSpacing(0)
+        self.stack = QStackedWidget()
+        self.buttons = []
+        for i, (label, page) in enumerate(pages):
+            button = QPushButton(label)
+            button.setProperty("segment", True)
+            button.setCheckable(True)
+            button.setAutoExclusive(True)
+            button.setObjectName("first" if i == 0 else "last" if i == len(pages) - 1 else "middle")
+            button.clicked.connect(lambda _checked, n=i: self.setCurrentIndex(n))
+            row.addWidget(button, 1)
+            self.buttons.append(button)
+            self.stack.addWidget(page)
+        self.setStyleSheet(self.STYLE)
+        lay.addLayout(row)
+        lay.addWidget(self.stack)
+        self.setCurrentIndex(0)
+
+    def setCurrentIndex(self, i):
+        self.buttons[i].setChecked(True)
+        self.stack.setCurrentIndex(i)
 
 
 # --------------------------------------------------------------------- window
@@ -849,7 +904,7 @@ class Window(QWidget):
                 timer.timeout.connect(banner.check)
                 timer.start(60_000)
                 QTimer.singleShot(5000, banner.check)
-                self.tabs.addTab(panel, QIcon(badge(d.name, 18)), d.name)
+            self.add_tabs(drives)
         else:
             msg = QLabel(t("no_drives"))
             msg.setWordWrap(True)
@@ -869,12 +924,33 @@ class Window(QWidget):
         if wiz.exec() == SetupWizard.DialogCode.Accepted and self.on_added:
             self.on_added()
 
+    def add_tabs(self, drives):
+        """One tab per cloud. Offline folders go inside their cloud, in a second sub-tab."""
+        self.places = {}  # drive id -> function that brings its panel to the front
+        copies = {}
+        for panel in self.panels:
+            parent = offline.parent_of(panel.d, drives)
+            if parent:
+                copies.setdefault(parent.id, []).append(panel)
+        for panel in self.panels:
+            if offline.parent_of(panel.d, drives):
+                continue
+            page, inner, mine = panel, None, copies.get(panel.d.id, [])
+            if mine:
+                for copy in mine:
+                    copy.set_compact()
+                view = OfflineView(mine, panel.d)
+                page = inner = Switcher([(t("tab_on_demand"), panel), (t("tab_offline", n=len(mine)), view)])
+            index = self.tabs.addTab(page, QIcon(badge(panel.d.name, 18)), panel.d.name)
+            self.places[panel.d.id] = lambda i=index, w=inner: (self.tabs.setCurrentIndex(i),
+                                                                w and w.setCurrentIndex(0))
+            for n, copy in enumerate(mine):
+                self.places[copy.d.id] = lambda i=index, w=inner, n=n, v=view: (
+                    self.tabs.setCurrentIndex(i), w.setCurrentIndex(1), v.show_copy(n))
+
     def focus_drive(self, ident):
-        if not self.tabs:
-            return
-        for i, p in enumerate(self.panels):
-            if p.d.id == ident:
-                self.tabs.setCurrentIndex(i)
+        if self.tabs and ident in self.places:
+            self.places[ident]()
 
     def update_tray(self):
         states = [p.state for p in self.panels]
@@ -930,7 +1006,8 @@ def main():
         win.raise_()
         win.activateWindow()
 
-    listener.received.connect(lambda msg: show(msg.split(":", 1)[1] if msg.startswith("show:") else None))
+    listener.received.connect(lambda msg: restart() if msg == "reload"
+                              else show(msg.split(":", 1)[1] if msg.startswith("show:") else None))
 
     menu = QMenu()
     entries = [(t("show_panel"), lambda: show()), (t("sync_all"), lambda: [p.sync_now() for p in win.panels]),

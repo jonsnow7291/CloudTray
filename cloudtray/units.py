@@ -34,6 +34,10 @@ def sync_args(d):
             "--filters-file", d.filters, *d.rclone_flags]
 
 
+def _unit_text(text):
+    return text.replace("%", "%%").replace("$", "$$")
+
+
 def render_mount(d, rclone=None):
     exe = shlex.join([rclone or _rclone(), *mount_args(d)])
     return f"""[Unit]
@@ -56,8 +60,9 @@ WantedBy=default.target
 
 def render_sync(d, rclone=None):
     exe = shlex.join([rclone or _rclone(), "bisync", d.remote, d.local, *sync_args(d), "-v", "--log-file", d.log])
+    exe = _unit_text(exe)
     return f"""[Unit]
-Description=CloudTray: sync {d.name}
+Description=CloudTray: sync {d.name.replace("%", "%%")}
 After=network-online.target
 
 [Service]

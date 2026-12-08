@@ -79,6 +79,6 @@ def check(d):
 def can_reconnect(d):
     for line in sh("rclone", "listremotes", "--long").stdout.splitlines():
         parts = line.split()
-        if len(parts) >= 2 and parts[0] == d.remote:
+        if len(parts) >= 2 and parts[0] == d.base_remote:
             return parts[1] in OAUTH_BACKENDS
     return False

@@ -119,6 +119,19 @@ papelera de Drive, y no se conservan su enlace, permisos, comentarios ni histori
 En Google Drive, el menú de Dolphin tiene un submenú **Enlaces** con **Copiar enlace (privado)** (no cambia permisos) y **Compartir con cualquiera
 que tenga el enlace**, que pide confirmación antes de hacerlo público.
 
+### Carpetas sin conexión
+
+**Liberar espacio** sobre algo guardado sin conexión quita también su copia (la carpeta entera), tras subir lo pendiente.
+
+Con internet usa `~/GoogleDrive`; sin internet, la copia. Dolphin muestra un acceso **(sin conexión)** en el panel
+lateral y la opción **Abrir copia sin conexión** en el menú.
+
+En un montaje, clic derecho sobre una carpeta → **Disponible sin conexión** crea una copia en
+`<carpeta del montaje>-offline/`, sincronizada en ambos sentidos cada 15 minutos. Aparece en la vista **Sin conexión** (botón junto a «Bajo demanda») de su nube,
+desde donde se puede quitar. Los documentos de Google no se copian. La carpeta lleva un archivo
+`.cloudtray-offline` que no hay que borrar: sin él rclone frena la sincronización cuando todos los archivos cambian. En Dolphin, lo que está disponible sin conexión
+lleva una **flecha morada**.
+
 ## Quitar una nube
 
 Desde el panel: abre la pestaña de la nube y usa **Quitar esta nube…**. O desde una terminal:

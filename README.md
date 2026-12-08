@@ -126,6 +126,15 @@ cloud are never deleted.** The rclone remote is kept unless you ask for `--delet
 On Google Drive the Dolphin menu has a **Links** submenu with **Copy link (private)** (permissions unchanged) and **Share with anyone who has the
 link**, which asks before making it public.
 
+Use the mount when online and the copy when offline: Dolphin gets an **(offline)** shortcut in its side panel and an
+**Open offline copy** menu entry.
+
+**Free up space** on something kept offline also removes its copy (the whole folder), after uploading pending changes.
+
+**Make available offline** on a folder of a mount keeps a copy in `<mount folder>-offline/`, synced both ways every 15
+minutes. It appears in the **Offline** view (the button next to "On demand") of its drive, where it can be removed. Google documents are not copied. The folder gets a
+`.cloudtray-offline` file that must stay: without it rclone aborts when every file changed. In Dolphin, items kept offline show a **purple arrow**.
+
 Native Google documents (Docs, Sheets, Slides) show up in a mount as 0-byte files and cannot be opened. With the
 Dolphin plugin, **Convert to an editable copy** creates a real Office file next to them; the original is unchanged and
 the two are independent from then on. **Convert and replace** keeps a single file: the original goes to the Drive

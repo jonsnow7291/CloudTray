@@ -6,6 +6,7 @@ Shows a small badge on files and folders inside CloudTray mounts:
 |---|---|---|
 | green check | fully downloaded to this computer | (not used, see below) |
 | blue half circle | partially downloaded (more than 256 KB; less is only a file manager peek) | at least one file inside is downloaded |
+| purple arrow | kept offline: it is in the always-local copy | the folder, or one above it, is kept offline |
 | grey cloud | only in the cloud, downloaded when opened | nothing inside is downloaded |
 
 Items outside CloudTray mounts get no badge. Sync drives are not marked: everything inside them is local.

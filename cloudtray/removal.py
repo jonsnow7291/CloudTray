@@ -19,7 +19,7 @@ def _systemctl(*args):
 
 def bisync_state_files(d, directory=f"{RCLONE_CACHE}/bisync"):
     """rclone keeps bisync listings named '<remote>_<local path with / replaced by _>...'."""
-    name = d.remote.rstrip(":")
+    name = d.base_remote.rstrip(":")
     mangled = d.local.strip("/").replace("/", "_")
     return [p for p in glob.glob(f"{directory}/{name}_*") if mangled in os.path.basename(p)]
 
@@ -52,14 +52,18 @@ def remove(d, delete_local=False, delete_remote=False, say=print):
     config.remove_drive(d.id)
     from . import integration
     integration.write_overlay_map(config.load())
+    from . import places
+    places.update(config.load())
 
     for path in (d.filters, d.filters + ".md5", d.log, f"{STATE_DIR}/{d.id}.activity",
                  f"{STATE_DIR}/{d.id}.account", f"{STATE_DIR}/{d.id}.health",
                  f"{STATE_DIR}/{d.id}.foreign.json", f"{CACHE_DIR}/{d.id}-sizes.json"):
         if os.path.exists(path):
             os.remove(path)
-    name = d.remote.rstrip(":")
-    for path in glob.glob(f"{RCLONE_CACHE}/vfs/{name}{{*") + glob.glob(f"{RCLONE_CACHE}/vfsMeta/{name}{{*"):
+    name = d.base_remote.rstrip(":")
+    # the cache and the login belong to the remote: keep them while another drive uses it
+    shared = any(o.base_remote == d.base_remote for o in config.load())
+    for path in [] if shared else glob.glob(f"{RCLONE_CACHE}/vfs/{name}{{*") + glob.glob(f"{RCLONE_CACHE}/vfsMeta/{name}{{*"):
         shutil.rmtree(path, ignore_errors=True)
     for path in bisync_state_files(d):
         os.remove(path)
@@ -73,7 +77,7 @@ def remove(d, delete_local=False, delete_remote=False, say=print):
         elif not os.listdir(d.local):
             pass  # an empty folder is harmless; leave it where the user expects it
 
-    if delete_remote:
+    if delete_remote and not shared:
         subprocess.run(["rclone", "config", "delete", name], capture_output=True)
     say(t("r_done", name=d.name))
 

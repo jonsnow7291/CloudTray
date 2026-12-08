@@ -9,7 +9,7 @@ import time
 
 import json
 
-from . import activity, config, downloads, folders
+from . import activity, config, downloads, folders, ipc, offline, removal
 from .config import Drive
 from .i18n import t
 from .util import human_size
@@ -106,6 +106,25 @@ def evict(d, rel):
     return freed, kept
 
 
+def _release_offline(d, rel, drives, assume_yes):
+    """Freeing something also ends keeping it offline. Returns False if the user declines or it fails."""
+    copies = offline.affected_by(d, rel, drives)
+    if not copies:
+        return True
+    names = ", ".join(c.remote[len(c.base_remote):].strip("/") for c in copies)
+    if not assume_yes and not confirm(d.name, t("q_release_offline", names=names)):
+        return False
+    try:
+        for copy in copies:
+            offline.release(copy, _rclone)
+    except (removal.RemovalError, OSError) as e:
+        notify(d.name, str(e), critical=True)
+        return False
+    finally:
+        ipc.send("reload")  # the tray drops the removed copies
+    return True
+
+
 def free(paths, drives, assume_yes=False):
     for path in paths:
         d, rel = drive_for(path, drives)
@@ -113,6 +132,8 @@ def free(paths, drives, assume_yes=False):
             notify("CloudTray", t("a_not_managed", path=path), critical=True)
             continue
         if d.mode == "mount":
+            if not _release_offline(d, rel, drives, assume_yes):
+                continue
             freed, kept = evict(d, rel)
             activity.record(d, "freed", "/".join(rel) or d.name, freed)
             body = t("a_freed", size=human_size(freed))
@@ -375,8 +396,21 @@ def link(paths, drives, public=False, assume_yes=False):
         notify(d.name, url)
 
 
+def open_offline(paths, drives):
+    """Open the always-local copy of an item of a mount."""
+    d, rel = drive_for(paths[0], drives)
+    if d is not None and d.mode == "mount" and rel:
+        wanted = d.remote + "/".join(rel)
+        for copy in drives:
+            if offline.parent_of(copy, drives) is d and (wanted + "/").startswith(copy.remote):
+                target = os.path.join(copy.local, wanted[len(copy.remote):])
+                if os.path.exists(target):
+                    subprocess.Popen(["xdg-open", target], start_new_session=True)
+                    return
+    notify("CloudTray", t("o_missing", name=os.path.basename(paths[0])), critical=True)
+
+
 def show(paths, drives):
-    from . import ipc
     drive = None
     for p in paths:
         drive, _ = drive_for(p, drives)
@@ -402,6 +436,14 @@ def run(action, paths, assume_yes=False):
         link(paths, drives)
     elif action == "share":
         link(paths, drives, public=True, assume_yes=assume_yes)
+    elif action == "offline":
+        d, rel = drive_for(paths[0], drives)
+        if d is None or d.mode != "mount" or not rel or not os.path.isdir(paths[0]):
+            notify("CloudTray", t("a_not_managed", path=paths[0]), critical=True)
+        elif assume_yes or confirm(d.name, t("q_offline", name=rel[-1], path=offline.entry_for(d, rel)["local"])):
+            offline.keep(d, rel, notify, Progress(d.name), _rclone)
+    elif action == "open-offline":
+        open_offline(paths, drives)
     elif action == "show":
         show(paths, drives)
     else:

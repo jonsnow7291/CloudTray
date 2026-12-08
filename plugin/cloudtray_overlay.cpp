@@ -27,6 +27,7 @@ namespace
 struct Mount {
     QString local; // e.g. /home/user/GoogleDrive
     QString remote; // rclone remote name without the colon, e.g. gdrive
+    QList<std::pair<QString, QString>> offline; // folder inside the mount -> its always-local copy
     QString metaDir; // resolved vfsMeta/<remote>{hash}
     qint64 resolvedAt = 0;
 };
@@ -128,6 +129,14 @@ private:
 
     QStringList overlaysFor(Mount &m, const QString &rel)
     {
+        // Kept offline: only if the copy really has it (Google documents and pending files are not there).
+        for (const auto &[folder, copy] : std::as_const(m.offline)) {
+            if (rel == folder || rel.startsWith(folder + QLatin1Char('/'))) {
+                if (QFileInfo::exists(copy + rel.mid(folder.size()))) {
+                    return {QStringLiteral("cloudtray-offline")};
+                }
+            }
+        }
         const QString dir = metaDirFor(m);
         if (!dir.isEmpty()) {
             const QString metaPath = dir + QLatin1Char('/') + rel;
@@ -214,6 +223,10 @@ private:
             Mount m;
             m.local = QDir::cleanPath(o.value(QStringLiteral("local")).toString());
             m.remote = o.value(QStringLiteral("remote")).toString();
+            const QJsonArray offline = o.value(QStringLiteral("offline")).toArray();
+            for (const QJsonValue &f : offline) {
+                m.offline.append({f.toObject().value(QStringLiteral("path")).toString(), f.toObject().value(QStringLiteral("local")).toString()});
+            }
             if (!m.local.isEmpty() && !m.remote.isEmpty()) {
                 m_mounts.append(m);
             }
