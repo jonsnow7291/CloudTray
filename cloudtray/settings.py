@@ -1,7 +1,9 @@
 """Preferences of the application, behind the gear button of the panel."""
-from PyQt6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QPushButton, QVBoxLayout)
+from PyQt6.QtCore import Qt
+from PyQt6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QLabel, QPushButton,
+                             QVBoxLayout)
 
-from . import autosplit, config, pause
+from . import __version__, autosplit, config, pause
 from .i18n import choose_language, chosen_language, t
 from .legend import LegendDialog
 
@@ -30,6 +32,9 @@ class SettingsDialog(QDialog):
         self.split = QCheckBox(t("autosplit"))
         self.split.setChecked(autosplit.enabled())
         lay.addWidget(self.split)
+        version = QLabel(t("version_line", version=__version__))
+        version.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        lay.addWidget(version)
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
         buttons.button(QDialogButtonBox.StandardButton.Cancel).setText(t("r_cancel"))
         buttons.accepted.connect(self.accept)

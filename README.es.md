@@ -213,6 +213,8 @@ Haz un fork del repositorio y abre un pull request. Preparación y reglas: [CONT
 CloudTray es un proyecto independiente. No está afiliado ni respaldado por Google, Proton ni el proyecto rclone. Los
 nombres de producto son marcas de sus respectivos dueños y se usan solo para describir la compatibilidad.
 
+Cambios por versión: [CHANGELOG.md](CHANGELOG.md).
+
 ## Licencia
 
 MIT, ver [LICENSE](LICENSE).

@@ -98,6 +98,10 @@ table{border-collapse:collapse;width:100%;min-width:520px}
 th,td{text-align:left;padding:11px 14px;border-bottom:1px solid var(--line);vertical-align:top}
 .level{display:inline-flex;align-items:center;gap:8px;white-space:nowrap}
 .level::before{content:"";width:11px;height:11px;border-radius:50%;background:var(--c)}
+.shots{display:flex;gap:22px;margin-top:28px;overflow-x:auto;padding-bottom:10px;align-items:flex-start;scroll-snap-type:x mandatory}
+.shots figure{margin:0;flex:0 0 min(330px,82vw);scroll-snap-align:start}
+.shots img{width:100%;height:auto;border-radius:12px;border:1px solid var(--line);box-shadow:0 18px 36px -24px rgba(27,95,208,.6)}
+.shots figcaption{margin-top:10px;font-size:.92rem;color:var(--soft)}
 details{border-top:1px solid var(--line);padding:14px 0}
 summary{cursor:pointer;font-weight:700}
 footer{padding:36px 0 56px;color:var(--soft);font-size:.92rem}
@@ -165,6 +169,18 @@ footer{padding:36px 0 56px;color:var(--soft);font-size:.92rem}
       <li><b>Al guardar</b><span>Opcional: sincroniza o respalda poco después de guardar.</span></li>
     </ul>
     <p class="small">Compartir, documentos de Google y papelera son solo para Google Drive.</p>
+  </div>
+</section>
+
+<section id="capturas">
+  <div class="wrap">
+    <h2>Así se ve</h2>
+    <div class="shots">
+      <figure><img src="img/bienvenida.png" width="540" height="480" loading="lazy" alt="Pantalla de bienvenida con el botón Agregar mi primera nube"><figcaption>La primera vez te lleva a conectar tu nube.</figcaption></figure>
+      <figure><img src="img/panel.png" width="540" height="830" loading="lazy" alt="Panel de Google Drive con la actividad reciente y los archivos descargados"><figcaption>Qué pasó y qué tienes en tu PC.</figcaption></figure>
+      <figure><img src="img/respaldos.png" width="540" height="520" loading="lazy" alt="Pestaña de respaldos con dos carpetas, una de ellas cifrada"><figcaption>Respaldos diarios, con cifrado si quieres.</figcaption></figure>
+    </div>
+    <p class="small">Capturas con datos de ejemplo.</p>
   </div>
 </section>
 
