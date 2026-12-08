@@ -494,8 +494,10 @@ def back_up(paths, drives, assume_yes=False):
         except backup.BackupError as e:
             notify("CloudTray", str(e), critical=True)
             return
-    notify("CloudTray", t("b_running", name=job.name))
-    if subprocess.run(["systemctl", "--user", "start", job.unit], capture_output=True).returncode == 0:
+    first = not os.path.exists(job.done_flag)  # the first one shows its own progress notification
+    if not first:
+        notify("CloudTray", t("b_running", name=job.name))
+    if subprocess.run(["systemctl", "--user", "start", job.unit], capture_output=True).returncode == 0 and not first:
         notify("CloudTray", t("b_done", name=job.name))  # a failure is reported by the backup itself
 
 

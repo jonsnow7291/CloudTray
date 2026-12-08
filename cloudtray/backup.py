@@ -12,7 +12,7 @@ import sys
 import time
 from dataclasses import asdict, dataclass
 
-from . import config, units
+from . import config, downloads, units
 from .i18n import t
 
 ROOT = "CloudTray"
@@ -142,10 +142,51 @@ def run(b, flags=()):
     if not os.path.isdir(b.source) or not os.listdir(b.source):
         raise BackupError(t("b_empty", path=b.source))
     os.makedirs(config.STATE_DIR, exist_ok=True)
-    if subprocess.run(command(b, time.strftime(STAMP), flags)).returncode != 0:
+    first = not os.path.exists(b.done_flag)
+    if _run_with_progress(b, command(b, time.strftime(STAMP), flags), first) != 0:
         raise BackupError(t("b_failed", name=b.name, log=b.log))
     open(b.done_flag, "w").close()
     prune(b, flags)
+
+
+SLOW = 10  # seconds after which a routine backup also shows its progress
+
+
+def progress(stats):
+    """(percentage, text) for rclone's core/stats."""
+    done, total = stats.get("bytes", 0), stats.get("totalBytes", 0)
+    if not total:
+        return 0, t("b_preparing")
+    row = dict(bytes=done, size=total, speed=stats.get("speed") or 0, eta=stats.get("eta"))
+    return min(99, done * 100 // total), downloads.describe(row)
+
+
+def _run_with_progress(b, cmd, first):
+    """Run rclone and keep one notification updated: always on the first backup, later only if it is slow."""
+    runtime = os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}"
+    sock = f"{runtime}/cloudtray-backup-{b.id}.sock"
+    if os.path.exists(sock):
+        os.remove(sock)
+    # --check-first lists everything before copying, so the total and the percentage are real
+    process = subprocess.Popen([*cmd, "--check-first", "--rc", "--rc-addr", f"unix://{sock}", "--rc-no-auth"])
+    title, ident, started = t("b_running", name=b.name), None, time.monotonic()
+    shown = first
+    if first:
+        ident = downloads.notify(title, t("b_preparing"), 0)
+    while True:
+        try:
+            code = process.wait(timeout=2)
+            break
+        except subprocess.TimeoutExpired:
+            shown = shown or time.monotonic() - started >= SLOW
+            stats = downloads.rc_call(sock, "core/stats") if shown else None
+            if stats:
+                pct, text = progress(stats)
+                ident = downloads.notify(title, text, pct, ident)
+    if shown:
+        message = t("b_done", name=b.name) if code == 0 else t("b_failed", name=b.name, log=b.log)
+        downloads.notify(title, message, 100, ident, final=True)
+    return code
 
 
 def old_versions(names, keep_days, now):

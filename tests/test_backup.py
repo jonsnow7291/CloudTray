@@ -9,6 +9,11 @@ from cloudtray import backup, config
 
 
 class BackupTests(unittest.TestCase):
+    def setUp(self):
+        patcher = mock.patch.object(backup.downloads, "notify", return_value=1)
+        self.notify = patcher.start()
+        self.addCleanup(patcher.stop)
+
     def test_only_old_folders_made_by_cloudtray_are_pruned(self):
         now = time.mktime(time.strptime("2026-03-01_000000", backup.STAMP))
         names = ["2026-01-01_120000/", "2026-02-27_120000/", "my own folder/", "2020/"]
@@ -111,3 +116,24 @@ class BackupTests(unittest.TestCase):
             self.assertFalse(backup._holds_other_files(b))  # same password
             backup._create_crypt(b, "second password")
             self.assertTrue(backup._holds_other_files(b))
+
+    @unittest.skipUnless(shutil.which("rclone"), "needs rclone")
+    def test_first_backup_shows_progress_and_the_next_quick_one_does_not(self):
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(config, "STATE_DIR", f"{tmp}/state"), \
+                mock.patch.dict(os.environ, {"RCLONE_CONFIG": os.devnull, "XDG_RUNTIME_DIR": tmp}):
+            os.makedirs(f"{tmp}/src")
+            with open(f"{tmp}/src/a.txt", "w") as f:
+                f.write("x")
+            b = backup.Backup("src", f"{tmp}/src", f":local:{tmp}/cloud/")
+            backup.run(b)
+            self.assertGreaterEqual(self.notify.call_count, 2)  # start and end
+            self.assertTrue(self.notify.call_args.kwargs["final"])
+            self.notify.reset_mock()
+            backup.run(b)
+            self.notify.assert_not_called()
+
+    def test_progress_text(self):
+        self.assertEqual(backup.progress({})[0], 0)
+        pct, text = backup.progress({"bytes": 50, "totalBytes": 200, "speed": 10, "eta": 15})
+        self.assertEqual(pct, 25)
+        self.assertIn("/", text)
