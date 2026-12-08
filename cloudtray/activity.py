@@ -8,7 +8,7 @@ from .i18n import t
 from .util import human_size, is_temporary
 
 KEEP = 100
-MARKS = {"downloaded": "⬇", "uploaded": "⬆", "freed": "☁"}
+MARKS = {"downloaded": "⬇", "uploaded": "⬆", "freed": "☁", "restored": "↩"}
 
 
 def _path(drive):

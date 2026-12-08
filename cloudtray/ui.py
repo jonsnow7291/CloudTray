@@ -1,5 +1,4 @@
 """Qt tray icon and status panel."""
-import glob
 import hashlib
 import json
 import os
@@ -22,6 +21,7 @@ from . import actions, activity, config, downloads, health, ipc, offline
 from .config import CACHE_DIR, RCLONE_CACHE, SYSTEMD_DIR
 from .i18n import t
 from .offlineview import OfflineView
+from .trashview import TrashView
 from .util import (
     is_temporary,
     vfs_dirs,
@@ -937,12 +937,18 @@ class Window(QWidget):
         for panel in self.panels:
             if offline.parent_of(panel.d, drives):
                 continue
-            page, inner, mine = panel, None, copies.get(panel.d.id, [])
+            page, inner, view = panel, None, None
+            mine = copies.get(panel.d.id, [])
+            views = []
             if mine:
                 for copy in mine:
                     copy.set_compact()
                 view = OfflineView(mine, panel.d)
-                page = inner = Switcher([(t("tab_on_demand"), panel), (t("tab_offline", n=len(mine)), view)])
+                views.append((t("tab_offline", n=len(mine)), view))
+            if panel.d.mode == "mount" and "drive.google" in panel.d.web:
+                views.append((t("tab_trash"), TrashView(panel.d)))
+            if views:
+                page = inner = Switcher([(t("tab_on_demand"), panel), *views])
             index = self.tabs.addTab(page, QIcon(badge(panel.d.name, 18)), panel.d.name)
             self.places[panel.d.id] = lambda i=index, w=inner: (self.tabs.setCurrentIndex(i),
                                                                 w and w.setCurrentIndex(0))

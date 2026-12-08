@@ -27,6 +27,7 @@ Written for Google Drive and Proton Drive, but any rclone remote that supports m
   repeats the warning every 4 hours while it lasts.
 - Desktop notifications for failures, conflicts and aborted mass deletes.
 - Syncs **queue up**: one runs at a time, however many folders you have.
+- On Google Drive, a **Trash** view to search and restore deleted files.
 - Everything runs as `systemd --user` units; closing the tray icon does not stop syncing.
 - English and Spanish (follows your locale).
 
