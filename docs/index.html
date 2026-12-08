@@ -1,0 +1,317 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CloudTray: tus nubes en la bandeja de Linux</title>
+<meta name="description" content="Google Drive, OneDrive, Proton Drive y otras nubes en Linux: bajo demanda, sin conexión y con respaldos. Sobre rclone.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cg fill='%233d8bfd'%3E%3Ccircle cx='20' cy='40' r='9'/%3E%3Ccircle cx='32' cy='30' r='14'/%3E%3Ccircle cx='46' cy='38' r='10'/%3E%3Crect x='20' y='38' width='26' height='11'/%3E%3C/g%3E%3C/svg%3E">
+<style>
+:root{
+  --blue:#3d8bfd; --blue-deep:#1b5fd0; --on-blue:#fff;
+  --sky:#eef5ff; --paper:#fff; --ink:#10223d; --soft:#4d5d76; --line:#d5e2f5;
+  --offline:#8e44ad; --local:#2ecc71; --cloud:#8a94a6; --backup:#e67e22; --gdoc:#4285f4;
+  --code:#10223d; --code-ink:#e6efff;
+}
+@media (prefers-color-scheme:dark){
+  :root{--sky:#0d1829;--paper:#14233b;--ink:#eaf2ff;--soft:#a9bad4;--line:#27405f;--blue-deep:#7fb2ff;--code:#08111f}
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--sky);color:var(--ink);font:17px/1.6 "Noto Sans",system-ui,sans-serif}
+a{color:var(--blue-deep)}
+:focus-visible{outline:3px solid var(--blue);outline-offset:3px}
+.wrap{max-width:1080px;margin:0 auto;padding:0 24px}
+h1,h2,h3{line-height:1.15;margin:0;letter-spacing:-.015em}
+h1{font-size:clamp(2.3rem,5.6vw,3.9rem);font-weight:800}
+h2{font-size:clamp(1.6rem,3.2vw,2.2rem);font-weight:800}
+h3{font-size:1.1rem}
+p{margin:.6em 0;max-width:62ch}
+button{font:inherit;color:inherit;cursor:pointer}
+
+header{display:flex;align-items:center;gap:10px;padding:18px 0;font-weight:700}
+header svg{width:34px;height:34px}
+header nav{margin-left:auto;display:flex;gap:20px;font-weight:400}
+header nav a{text-decoration:none}
+
+.hero{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:48px;align-items:center;padding:36px 0 72px}
+.hero p{font-size:1.15rem;color:var(--soft)}
+.hero p.small{font-size:.9rem}
+.hero p.say{font-size:.92rem}
+.actions{display:flex;flex-wrap:wrap;gap:12px;margin-top:26px}
+.button{display:inline-block;padding:13px 22px;border-radius:12px;border:2px solid var(--blue);text-decoration:none;font-weight:700}
+.button.main{background:var(--blue-deep);border-color:var(--blue-deep);color:var(--sky)}
+.small{font-size:.9rem;color:var(--soft)}
+
+/* the demo: a file manager window */
+.window{background:var(--paper);border:1px solid var(--line);border-radius:16px;overflow:hidden;box-shadow:0 30px 60px -30px rgba(27,95,208,.55)}
+.bar{display:flex;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid var(--line);font-size:.92rem}
+.bar strong{margin-right:auto}
+.switch{display:flex;align-items:center;gap:8px;background:none;border:0;padding:4px}
+.switch i{width:38px;height:22px;border-radius:99px;background:var(--local);position:relative;transition:background .2s}
+.switch i::after{content:"";position:absolute;top:3px;left:19px;width:16px;height:16px;border-radius:50%;background:#fff;transition:left .2s}
+.switch[aria-pressed="true"] i{background:var(--cloud)}
+.switch[aria-pressed="true"] i::after{left:3px}
+.files{list-style:none;margin:0;padding:8px}
+.files button{display:grid;grid-template-columns:34px 1fr auto;gap:10px;align-items:center;width:100%;text-align:left;background:none;border:0;border-radius:10px;padding:8px 10px}
+.files button:hover{background:var(--sky)}
+.files button[aria-selected="true"]{background:var(--blue);color:#fff}
+.files button[aria-selected="true"] .state{color:#fff}
+.thumb{position:relative;width:30px;height:28px}
+.thumb>svg{width:28px;height:28px}
+.badge{position:absolute;right:-3px;bottom:-3px;width:15px;height:15px;border:2px solid var(--paper);border-radius:50%;box-sizing:content-box}
+.state{font-size:.85rem;color:var(--soft)}
+.files li.dim{opacity:.38}
+.menu{display:flex;flex-wrap:wrap;gap:8px;padding:12px 14px;border-top:1px solid var(--line);min-height:64px}
+.menu button{background:var(--sky);border:1px solid var(--line);border-radius:99px;padding:6px 14px;font-size:.9rem}
+.menu button:hover{border-color:var(--blue)}
+.say{padding:0 14px 14px;margin:0;font-size:.92rem;color:var(--soft);min-height:3.4em}
+
+section{padding:64px 0}
+.paper{background:var(--paper);border-block:1px solid var(--line)}
+
+.ways{display:grid;grid-template-columns:repeat(3,1fr);gap:0;margin-top:32px}
+.way{padding:0 26px;border-left:4px solid var(--c)}
+.way p{color:var(--soft)}
+.also{columns:2;column-gap:48px;margin:44px 0 0;padding:0;list-style:none}
+.also li{break-inside:avoid;margin-bottom:16px}
+.also b{display:block}
+.also span{color:var(--soft)}
+
+.legend{display:flex;flex-wrap:wrap;gap:10px;margin:26px 0 14px}
+.legend button{display:flex;align-items:center;gap:9px;background:var(--paper);border:2px solid var(--line);border-radius:99px;padding:8px 16px 8px 10px}
+.legend img{width:22px;height:22px}
+.legend button[aria-pressed="true"]{border-color:var(--c)}
+#meaning{min-height:3.2em;font-size:1.15rem}
+
+.steps{list-style:none;padding:0;margin:26px 0 0;counter-reset:s}
+.steps>li{counter-increment:s;display:grid;grid-template-columns:44px minmax(0,1fr);gap:6px;margin-bottom:28px}
+.steps>li::before{content:counter(s);width:32px;height:32px;border-radius:50%;background:var(--blue);color:#fff;display:grid;place-items:center;font-weight:800}
+.steps>li>*{grid-column:2}
+.code{position:relative;background:var(--code);color:var(--code-ink);border-radius:12px;margin-top:8px}
+.code pre{margin:0;padding:16px 96px 16px 18px;overflow-x:auto;font:14px/1.7 "JetBrains Mono",ui-monospace,monospace}
+.code button{position:absolute;top:10px;right:10px;background:var(--blue);color:#fff;border:0;border-radius:8px;padding:4px 12px;font-size:.85rem}
+[hidden]{display:none!important}
+
+details{border-top:1px solid var(--line);padding:14px 0}
+summary{cursor:pointer;font-weight:700}
+footer{padding:36px 0 56px;color:var(--soft);font-size:.92rem}
+
+@media (max-width:860px){
+  .hero,.ways{grid-template-columns:1fr}
+  .way{margin-bottom:26px}
+  .also{columns:1}
+  header nav{display:none}
+}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{transition:none!important}}
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="logo" viewBox="0 0 64 64"><g fill="#3d8bfd"><circle cx="20" cy="40" r="9"/><circle cx="32" cy="30" r="14"/><circle cx="46" cy="38" r="10"/><rect x="20" y="38" width="26" height="11"/></g></symbol>
+  <symbol id="folder" viewBox="0 0 32 32"><path d="M3 8a3 3 0 0 1 3-3h7l3 3h10a3 3 0 0 1 3 3v13a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3z" fill="#7fb2ff"/><path d="M3 13h26v11a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3z" fill="#3d8bfd"/></symbol>
+  <symbol id="file" viewBox="0 0 32 32"><path d="M7 3h12l7 7v19H7z" fill="#dbe8fd" stroke="#3d8bfd" stroke-width="1.6"/><path d="M19 3v7h7M11 17h11M11 22h8" fill="none" stroke="#3d8bfd" stroke-width="1.6"/></symbol>
+</svg>
+
+<div class="wrap">
+  <header>
+    <svg><use href="#logo"/></svg> CloudTray
+    <nav><a href="#hace">Qué hace</a><a href="#iconos">Iconos</a><a href="#instalar">Instalar</a><a href="https://github.com/jonsnow7291/CloudTray">GitHub</a></nav>
+  </header>
+
+  <div class="hero">
+    <div>
+      <h1>Tu nube en Linux, sin llenar el disco</h1>
+      <p>Google Drive, OneDrive, Proton Drive y otras nubes en la bandeja del sistema. Abre archivos cuando los necesites y deja en tu PC solo lo que quieras.</p>
+      <div class="actions">
+        <a class="button main" href="https://github.com/jonsnow7291/CloudTray/archive/refs/heads/main.zip">Descargar CloudTray (.zip)</a>
+        <a class="button" href="#instalar">Ver cómo se instala</a>
+      </div>
+      <p class="small">Libre, licencia MIT. Hecho sobre <a href="https://rclone.org">rclone</a>. Probado en CachyOS (Arch) con KDE Plasma.</p>
+    </div>
+
+    <div class="window" aria-label="Demostración interactiva">
+      <div class="bar">
+        <strong>Prueba aquí: Mi nube</strong>
+        <button class="switch" id="net" aria-pressed="false"><span id="netlabel">Con internet</span><i></i></button>
+      </div>
+      <ul class="files" id="files"></ul>
+      <div class="menu" id="menu"></div>
+      <p class="say" id="say" aria-live="polite">Elige un archivo y usa las acciones. Luego apaga internet.</p>
+    </div>
+  </div>
+</div>
+
+<section class="paper" id="hace">
+  <div class="wrap">
+    <h2>Tres formas de tener tus archivos</h2>
+    <div class="ways">
+      <div class="way" style="--c:var(--cloud)"><h3>Bajo demanda</h3><p>Toda la nube aparece en una carpeta. Cada archivo se descarga al abrirlo y la caché tiene un tope.</p></div>
+      <div class="way" style="--c:var(--offline)"><h3>Sin conexión</h3><p>Marca una carpeta y tendrás una copia que se sincroniza en ambos sentidos y funciona sin internet.</p></div>
+      <div class="way" style="--c:var(--backup)"><h3>Respaldo</h3><p>Una carpeta de tu PC sube cada día. Lo que cambies o borres se guarda 30 días, y puedes cifrarlo.</p></div>
+    </div>
+    <ul class="also">
+      <li><b>Desde el explorador de archivos</b><span>Menú de clic derecho e iconos de estado en Dolphin.</span></li>
+      <li><b>Compartir</b><span>Copia el enlace de un archivo de Google Drive o ábrelo en la web.</span></li>
+      <li><b>Documentos de Google</b><span>Conviértelos en archivos de Office para editarlos en tu PC.</span></li>
+      <li><b>Papelera</b><span>Busca y recupera lo que borraste en Google Drive.</span></li>
+      <li><b>Avisos</b><span>Te dice si hay que iniciar sesión otra vez o si algo dejó de funcionar.</span></li>
+      <li><b>Al guardar</b><span>Opcional: sincroniza o respalda poco después de guardar.</span></li>
+    </ul>
+    <p class="small">Compartir, documentos de Google y papelera son solo para Google Drive.</p>
+  </div>
+</section>
+
+<section id="iconos">
+  <div class="wrap">
+    <h2>Sabes dónde está cada archivo</h2>
+    <p>Toca un icono para ver qué significa.</p>
+    <div class="legend" id="legend"></div>
+    <p id="meaning" aria-live="polite"></p>
+  </div>
+</section>
+
+<section class="paper" id="instalar">
+  <div class="wrap">
+    <h2>Instalar</h2>
+    <p>Necesitas Linux con systemd y bandeja del sistema, rclone 1.66 o superior y Python 3.11 o superior.</p>
+    <p class="small">Probado a diario en CachyOS. En Arch, Debian, Ubuntu y Fedora se ha comprobado la instalación, pero no el uso en un escritorio. En Debian y Ubuntu el instalador ofrece una versión más nueva de rclone. El menú y los iconos son para Dolphin (KDE).</p>
+
+    <ol class="steps">
+      <li>
+        <h3><a href="https://github.com/jonsnow7291/CloudTray/archive/refs/heads/main.zip">Descarga CloudTray</a> y descomprímelo</h3>
+      </li>
+      <li>
+        <h3>Abre una terminal en la carpeta CloudTray-main y ejecuta</h3>
+        <div class="code"><pre>bash install.sh</pre></div>
+        <p>Instala lo que falte, configura el arranque automático y, si usas KDE, te ofrece el menú y los iconos de Dolphin. Pregunta antes de pedir tu contraseña.</p>
+      </li>
+      <li>
+        <h3>Agrega tu nube</h3>
+        <p>En el panel, pulsa <b>Agregar nube</b> e inicia sesión en el navegador. Para Google Drive conviene crear <a href="https://github.com/jonsnow7291/CloudTray/blob/main/docs/google-client-id.md">tu propio Client ID</a>.</p>
+      </li>
+    </ol>
+    <p><b>Actualizar:</b> descarga la versión nueva y ejecuta <code>bash install.sh</code> otra vez.<br>
+    <b>Desinstalar:</b> <code>bash install.sh --uninstall</code>. Tus archivos y la nube no se tocan.</p>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <h2>Antes de usarlo</h2>
+    <details><summary>¿Borrar en mi PC borra en la nube?</summary><p>En una carpeta sincronizada o sin conexión, sí. Para liberar espacio sin borrar usa <b>Quitar de este PC</b> o <b>Liberar caché</b>.</p></details>
+    <details><summary>¿Puedo abrir un respaldo cifrado desde la web?</summary><p>No. Solo se recupera con CloudTray o rclone y tu contraseña. Si la pierdes, nadie puede recuperarlo.</p></details>
+    <details><summary>¿Funciona sin internet?</summary><p>Con las carpetas marcadas como sin conexión. Lo que está bajo demanda necesita conexión.</p></details>
+    <details><summary>¿Es seguro para mis únicos archivos?</summary><p>Es un proyecto joven y la sincronización de rclone sigue marcada como beta. Conserva otra copia de lo que no puedas perder.</p></details>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">
+    CloudTray es un proyecto independiente, sin relación con Google, Microsoft, Proton ni rclone.<br>
+    <a href="privacy.html">Política de privacidad</a> | <a href="https://github.com/jonsnow7291/CloudTray">Código fuente</a> | <a href="https://github.com/jonsnow7291/CloudTray#readme">Documentation in English</a>
+  </div>
+</footer>
+
+<script>
+const svg = body => "data:image/svg+xml," + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16">${body}</svg>`);
+const circle = c => `<circle cx="8" cy="8" r="7.5" fill="${c}"/>`;
+const BADGES = {
+  offline: ["Siempre en este PC", "var(--offline)", "Tiene copia sin conexión: se abre aunque no haya internet.", circle("#8e44ad") + '<path d="M8 3.4v6.2M5.2 7L8 9.8 10.8 7M4.8 12.2h6.4" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>'],
+  local:   ["Descargado", "var(--local)", "Está en la caché. Puede limpiarse más adelante.", circle("#2ecc71") + '<path d="M4.3 8.3L7 11l4.8-5.6" fill="none" stroke="#fff" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>'],
+  partial: ["A medias", "var(--blue)", "Solo una parte está en tu PC.", circle("#3d8bfd") + '<path d="M8 3.2a4.8 4.8 0 0 1 0 9.6z" fill="#fff"/>'],
+  cloud:   ["Solo en la nube", "var(--cloud)", "No ocupa espacio. Se descarga al abrirlo.", circle("#8a94a6") + '<g fill="#fff"><circle cx="5.4" cy="9.3" r="2"/><circle cx="8.1" cy="7.4" r="2.8"/><circle cx="10.9" cy="9.2" r="2.2"/><path d="M5.4 9.2h5.5v2.1H5.4z"/></g>'],
+  gdoc:    ["Documento de Google", "var(--gdoc)", "Marca 0 bytes y se edita en la web. Se puede convertir.", circle("#4285f4") + '<path d="M5 3.8h4.2l2 2v6.4H5z" fill="#fff"/><path d="M6.4 7.4h3.4M6.4 9h3.4M6.4 10.6h2" stroke="#4285f4" stroke-width=".9"/>'],
+  backup:  ["Respaldada", "var(--backup)", "Carpeta de tu PC con una copia en la nube.", circle("#e67e22") + '<path d="M8 2.9l4 1.5V8c0 2.6-1.7 4.3-4 5.2C5.7 12.3 4 10.6 4 8V4.4z" fill="#fff"/><path d="M6 7.9l1.5 1.5 2.7-3" fill="none" stroke="#e67e22" stroke-width="1.5"/>'],
+};
+
+// icon legend
+const legend = document.getElementById("legend");
+function explain(key) {
+  for (const b of legend.children) b.setAttribute("aria-pressed", b.dataset.k === key);
+  document.getElementById("meaning").textContent = BADGES[key][2];
+}
+for (const [key, [name, color, , art]] of Object.entries(BADGES)) {
+  const b = document.createElement("button");
+  b.dataset.k = key;
+  b.style.setProperty("--c", color);
+  b.innerHTML = `<img alt="" src="${svg(art)}">${name}`;
+  b.onclick = () => explain(key);
+  legend.append(b);
+}
+explain("offline");
+
+// demo
+const files = [
+  {name: "Universidad", kind: "folder", state: "cloud"},
+  {name: "Contrato.pdf", kind: "file", state: "local"},
+  {name: "Video del viaje.mp4", kind: "file", state: "partial"},
+  {name: "Fotos de mi PC", kind: "folder", state: "plain"},
+];
+let selected = 0, offline = false;
+const list = document.getElementById("files"), menu = document.getElementById("menu"), say = document.getElementById("say");
+const opens = f => !offline || ["offline", "local", "plain"].includes(f.state) || f.state === "backup";
+
+function actions(f) {
+  if (f.state === "plain") return [["Respaldar esta carpeta", "backup", "Cada día sube a la nube y guarda las versiones anteriores."]];
+  if (f.state === "backup") return [["Dejar de respaldar", "plain", "La carpeta sigue en tu PC y lo ya subido se conserva."]];
+  if (f.state === "offline") return [["Quitar de este PC", "cloud", "Se suben los cambios y se borra la copia. Sigue en la nube."]];
+  const out = [];
+  if (f.state !== "local") out.push(["Descargar por ahora", "local", "Descargado en la caché."]);
+  if (f.state !== "cloud") out.push(["Liberar caché", "cloud", "Espacio liberado. El archivo sigue en la nube."]);
+  if (f.kind === "folder") out.push(["Disponible sin conexión", "offline", "Copia creada: se sincroniza en ambos sentidos."]);
+  return out;
+}
+
+function draw() {
+  list.replaceChildren(...files.map((f, i) => {
+    const li = document.createElement("li");
+    li.className = opens(f) ? "" : "dim";
+    const label = f.state === "plain" ? "En tu PC" : BADGES[f.state][0];
+    const mark = f.state === "plain" ? "" : `<img class="badge" alt="" src="${svg(BADGES[f.state][3])}">`;
+    li.innerHTML = `<button aria-selected="${i === selected}"><span class="thumb"><svg><use href="#${f.kind}"/></svg>${mark}</span><span>${f.name}</span><span class="state">${label}</span></button>`;
+    li.firstChild.onclick = () => {
+      selected = i;
+      draw();
+      say.textContent = opens(f) ? `${f.name}: elige qué hacer.` : `Sin internet no se puede abrir ${f.name}.`;
+    };
+    return li;
+  }));
+  const f = files[selected];
+  menu.replaceChildren(...actions(f).map(([text, next, message]) => {
+    const b = document.createElement("button");
+    b.textContent = text;
+    b.onclick = () => {
+      if (offline) { say.textContent = "Para cambiar esto necesitas conexión. Vuelve a encender internet."; return; }
+      f.state = next;
+      say.textContent = message;
+      draw();
+    };
+    return b;
+  }));
+}
+
+document.getElementById("net").onclick = e => {
+  offline = !offline;
+  e.currentTarget.setAttribute("aria-pressed", offline);
+  document.getElementById("netlabel").textContent = offline ? "Sin internet" : "Con internet";
+  say.textContent = offline ? "Lo atenuado no se puede abrir sin conexión." : "Conexión recuperada.";
+  draw();
+};
+draw();
+
+// copy buttons
+for (const block of document.querySelectorAll(".code")) {
+  const b = document.createElement("button");
+  b.textContent = "Copiar";
+  b.onclick = async () => {
+    try { await navigator.clipboard.writeText(block.querySelector("pre").textContent); b.textContent = "Copiado"; }
+    catch { b.textContent = "Selecciona y copia"; }
+    setTimeout(() => (b.textContent = "Copiar"), 2000);
+  };
+  block.append(b);
+}
+</script>
+</body>
+</html>
