@@ -27,7 +27,7 @@ def mount_args(d):
 
 def sync_args(d):
     """Arguments shared by the periodic run and the (re)sync runs."""
-    return ["--compare", d.compare, "--create-empty-src-dirs", "--resilient", "--recover",
+    return ["--compare", d.compare, "--create-empty-src-dirs", "--resilient", "--recover", "--max-lock", "5m",
             "--conflict-resolve", "newer", "--max-delete", str(d.max_delete),
             "--filters-file", d.filters, *d.rclone_flags]
 
