@@ -5,10 +5,10 @@ import threading
 
 from PyQt6.QtCore import QProcess, Qt, QTimer, QUrl, pyqtSignal
 from PyQt6.QtGui import QDesktopServices, QIcon
-from PyQt6.QtWidgets import (QFileDialog, QHBoxLayout, QLabel, QMessageBox, QPushButton, QTreeWidget,
+from PyQt6.QtWidgets import (QCheckBox, QFileDialog, QHBoxLayout, QLabel, QMessageBox, QPushButton, QTreeWidget,
                              QTreeWidgetItem, QVBoxLayout, QWidget)
 
-from . import actions, backup, config
+from . import actions, backup, config, instant
 from .backupdialog import BackupDialog, RecoverDialog
 from .i18n import t
 from .util import ago, epoch, sd_show
@@ -31,6 +31,14 @@ class BackupView(QWidget):
         self.tree.setColumnWidth(0, 220)
         self.tree.itemSelectionChanged.connect(self.update_buttons)
         lay.addWidget(self.tree, 1)
+        self.watchers = {}  # backup id -> InstantSync, alive even while the tab is hidden
+        self.on_save = QCheckBox(t("b_instant"))
+        self.on_save.toggled.connect(self.set_on_save)
+        lay.addWidget(self.on_save)
+        watch = QTimer(self)
+        watch.timeout.connect(self.update_watchers)
+        watch.start(10_000)
+        self.update_watchers()
         row = QHBoxLayout()
         self.b_add = QPushButton(t("b_add"))
         self.b_run, self.b_open = QPushButton(t("b_now")), QPushButton(t("b_open"))
@@ -56,6 +64,29 @@ class BackupView(QWidget):
         timer.timeout.connect(lambda: self.isVisible() and self.refresh())
         timer.start(5000)
         self.refresh()
+
+    def update_watchers(self):
+        jobs = {b.id: b for b in backup.load()}
+        for ident in [i for i in self.watchers if i not in jobs]:
+            watcher = self.watchers.pop(ident)
+            watcher.timer.stop()
+            if watcher.watcher:
+                watcher.stop()
+            watcher.deleteLater()
+        for ident, b in jobs.items():
+            if ident not in self.watchers:
+                self.watchers[ident] = instant.InstantSync(instant.BackupTarget(b), self, quiet=60, gap=300,
+                                                           skip=instant.SKIP_IN_BACKUPS)
+
+    def set_on_save(self, on):
+        if self.selected() is None:
+            return
+        b = backup.find(self.selected())
+        if on and instant.is_big(b.source) and QMessageBox.question(self, b.name, t("b_instant_big")) \
+                != QMessageBox.StandardButton.Yes:
+            self.update_buttons()  # puts the box back as it was
+            return
+        instant.set_enabled(instant.BackupTarget(b), on)
 
     def showEvent(self, event):
         super().showEvent(event)
@@ -86,8 +117,12 @@ class BackupView(QWidget):
         self.update_buttons()
 
     def update_buttons(self):
-        for button in (self.b_run, self.b_open, self.b_remove):
+        for button in (self.b_run, self.b_open, self.b_remove, self.on_save):
             button.setEnabled(self.selected() is not None)
+        on = self.selected() is not None and instant.enabled(instant.BackupTarget(backup.find(self.selected())))
+        self.on_save.blockSignals(True)
+        self.on_save.setChecked(on)
+        self.on_save.blockSignals(False)
 
     def add(self):
         source = QFileDialog.getExistingDirectory(self, t("b_add"), config.HOME)

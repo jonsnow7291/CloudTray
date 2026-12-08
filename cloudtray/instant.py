@@ -20,6 +20,10 @@ MASK = CLOSE_WRITE | MOVED_FROM | MOVED_TO | CREATE | DELETE
 _HEADER = struct.Struct("iIII")
 
 
+# rebuilt by tools and not backed up: not worth watching either (they hold most folders of a code project)
+SKIP_IN_BACKUPS = ("node_modules", ".venv", "venv", "__pycache__", ".cache")
+
+
 def _flag(drive):
     return f"{config.CONFIG_DIR}/{drive.id}.instant"
 
@@ -39,7 +43,8 @@ def set_enabled(drive, value):
 class TreeWatcher:
     """inotify watches on a folder and all its subfolders."""
 
-    def __init__(self, root):
+    def __init__(self, root, skip=()):
+        self.skip = set(skip)
         self.libc = ctypes.CDLL(None, use_errno=True)
         self.fd = self.libc.inotify_init1(os.O_NONBLOCK | os.O_CLOEXEC)
         if self.fd < 0:
@@ -48,7 +53,8 @@ class TreeWatcher:
         self.add_tree(root)
 
     def add_tree(self, top):
-        for folder, _dirs, _files in os.walk(top):
+        for folder, dirs, _files in os.walk(top):
+            dirs[:] = [d for d in dirs if d not in self.skip]
             wd = self.libc.inotify_add_watch(self.fd, os.fsencode(folder), MASK)
             if wd >= 0:
                 self.paths[wd] = folder
@@ -74,6 +80,8 @@ class TreeWatcher:
                 if folder is None or not name:
                     continue
                 path = os.path.join(folder, name)
+                if name in self.skip:
+                    continue
                 if mask & ISDIR and mask & (CREATE | MOVED_TO):
                     self.add_tree(path)
                 elif mask & CREATE:
@@ -110,10 +118,10 @@ class Debounce:
 
 
 class InstantSync(QObject):
-    def __init__(self, drive, parent=None):
+    def __init__(self, drive, parent=None, quiet=QUIET, gap=MIN_GAP, skip=()):
         super().__init__(parent)
-        self.drive, self.watcher, self.notifier = drive, None, None
-        self.debounce = Debounce()
+        self.drive, self.watcher, self.notifier, self.skip = drive, None, None, skip
+        self.debounce = Debounce(quiet, gap)
         self.timer = QTimer(self)
         self.timer.timeout.connect(self.check)
         self.timer.start(2000)
@@ -121,7 +129,7 @@ class InstantSync(QObject):
 
     def start(self):
         try:
-            self.watcher = TreeWatcher(self.drive.local)
+            self.watcher = TreeWatcher(self.drive.local, self.skip)
         except OSError as e:
             print("instant sync:", e, file=sys.stderr, flush=True)
             return
@@ -151,3 +159,29 @@ class InstantSync(QObject):
         paused = sh("systemctl", "--user", "is-active", self.drive.timer_unit).stdout.strip() != "active"
         if self.debounce.due(time.monotonic(), syncing, paused):
             sh("systemctl", "--user", "start", "--no-block", self.drive.sync_unit)
+
+
+BIG_FILES, BIG_BYTES = 2000, 1_000_000_000
+
+
+def is_big(folder, files=BIG_FILES, size=BIG_BYTES):
+    """True if backing it up on every save would be costly. Stops counting as soon as it knows."""
+    count = total = 0
+    for root, dirs, names in os.walk(folder):
+        dirs[:] = [d for d in dirs if d not in SKIP_IN_BACKUPS]
+        for name in names:
+            try:
+                total += os.lstat(os.path.join(root, name)).st_size
+            except OSError:
+                continue
+            count += 1
+            if count > files or total > size:
+                return True
+    return False
+
+
+class BackupTarget:
+    """A backup seen as something InstantSync can watch and start."""
+
+    def __init__(self, b):
+        self.id, self.local, self.sync_unit, self.timer_unit = f"backup-{b.id}", b.source, b.unit, b.timer

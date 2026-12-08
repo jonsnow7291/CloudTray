@@ -38,3 +38,23 @@ class WatcherTests(unittest.TestCase):
             self.assertIn(f"{tmp}/sub/doc.txt", watcher.read())
             os.remove(f"{tmp}/sub/doc.txt")
             self.assertEqual(watcher.read(), [f"{tmp}/sub/doc.txt"])
+
+    def test_skipped_folders_are_not_watched(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            os.makedirs(f"{tmp}/node_modules/pkg")
+            watcher = instant.TreeWatcher(tmp, instant.SKIP_IN_BACKUPS)
+            self.addCleanup(watcher.close)
+            self.assertEqual(list(watcher.paths.values()), [tmp])
+            with open(f"{tmp}/node_modules/pkg/x.js", "w") as f:
+                f.write("x")
+            os.makedirs(f"{tmp}/__pycache__")
+            self.assertEqual(watcher.read(), [])
+
+    def test_big_folders_are_detected_ignoring_skipped_ones(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            os.makedirs(f"{tmp}/node_modules")
+            for name in ("node_modules/a", "node_modules/b", "node_modules/c", "x"):
+                with open(f"{tmp}/{name}", "w") as f:
+                    f.write("12345")
+            self.assertFalse(instant.is_big(tmp, files=2, size=100))
+            self.assertTrue(instant.is_big(tmp, files=2, size=4))

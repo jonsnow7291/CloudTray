@@ -330,7 +330,7 @@ def remove(b):
             os.remove(path)
     units._systemctl("daemon-reload")
     _save([other for other in load() if other.id != b.id])
-    for path in (b.log, b.done_flag):
+    for path in (b.log, b.done_flag, f"{config.CONFIG_DIR}/backup-{b.id}.instant"):
         if os.path.exists(path):
             os.remove(path)
     _update_overlay()

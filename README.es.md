@@ -152,6 +152,9 @@ contraseña no hay forma de recuperarlos.** En el panel, **Abrir copia** pide un
 
 ## Sincronizar al guardar
 
+Las copias de seguridad tienen la misma casilla en la pestaña **Copias**: copian un minuto después de guardar, como mucho
+cada 5 minutos.
+
 Casilla en cada sincronización, apagada por defecto: unos segundos después de cambiar algo en la carpeta local se lanza
 una pasada. Requiere la bandeja abierta; los cambios hechos en la nube siguen llegando con el temporizador.
 

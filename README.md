@@ -159,6 +159,8 @@ there (`cloudtray backup restore <name> --to <folder>`). On another computer, us
 
 ## Sync on save
 
+Backups have the same checkbox in the **Backups** tab: a minute after saving, at most every 5 minutes.
+
 A checkbox on every sync, off by default: a few seconds after something changes in the local folder a run starts. Needs
 the tray running; changes made in the cloud still arrive with the timer.
 
