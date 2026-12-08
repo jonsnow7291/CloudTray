@@ -8,7 +8,7 @@ from PyQt6.QtGui import QIcon
 from PyQt6.QtWidgets import (QHBoxLayout, QHeaderView, QLabel, QLineEdit, QProgressBar, QPushButton, QTreeWidget, QTreeWidgetItem,
                              QVBoxLayout, QWidget)
 
-from . import actions, activity, downloads, trash
+from . import actions, activity, downloads, errors, trash
 from .i18n import t
 from .util import human_size
 
@@ -96,7 +96,7 @@ class TrashView(QWidget):
             try:
                 self.loaded.emit(trash.listing(self.d), "")
             except Exception as e:
-                self.loaded.emit([], str(e))
+                self.loaded.emit([], errors.explain(e))
 
         self.run(t("trash_loading"), work)
 
@@ -135,7 +135,7 @@ class TrashView(QWidget):
                 activity.record(self.d, "restored", target, max(f["size"], 0))
                 self.restored.emit(target, "")
             except Exception as e:
-                self.restored.emit("", str(e))
+                self.restored.emit("", errors.explain(e))
 
         self.run(t("restoring", name=os.path.basename(f["path"])), work)
 

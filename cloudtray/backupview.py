@@ -8,7 +8,7 @@ from PyQt6.QtGui import QDesktopServices, QIcon
 from PyQt6.QtWidgets import (QCheckBox, QFileDialog, QHBoxLayout, QLabel, QMessageBox, QPushButton, QTreeWidget,
                              QTreeWidgetItem, QVBoxLayout, QWidget)
 
-from . import actions, backup, config, instant
+from . import actions, backup, config, errors, instant
 from .backupdialog import BackupDialog, RecoverDialog
 from .i18n import t
 from .util import ago, epoch, sd_show
@@ -185,7 +185,7 @@ class BackupView(QWidget):
                 backup.recover(source, password, target, flags)
                 self.recovered.emit(target, "")
             except Exception as e:
-                self.recovered.emit(target, str(e))
+                self.recovered.emit(target, errors.explain(e))
 
         threading.Thread(target=work, daemon=True).start()
 

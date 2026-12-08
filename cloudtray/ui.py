@@ -11,6 +11,8 @@ from pathlib import Path
 from PyQt6.QtCore import QObject, QProcess, QRect, Qt, QTimer, QUrl, pyqtSignal
 from PyQt6.QtGui import QAction, QColor, QDesktopServices, QFont, QIcon, QPainter, QPixmap
 from PyQt6.QtWidgets import (
+    QFrame,
+    QScrollArea,
     QToolButton,
     QStackedWidget,
     QApplication, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QGridLayout, QHBoxLayout, QLabel, QListWidget, QListWidgetItem, QMenu,
@@ -19,10 +21,12 @@ from PyQt6.QtWidgets import (
 
 from .autosplit import AutoSplit
 from .backupview import BackupView
-from . import welcome
+from . import errors, pause, welcome
 from . import actions, activity, config, downloads, health, instant, ipc, offline
 from .config import CACHE_DIR, RCLONE_CACHE, SYSTEMD_DIR
 from .i18n import t
+from .drivesettings import DriveSettingsDialog
+from .errorsview import ErrorsDialog
 from .settings import SettingsDialog
 from .welcome import WelcomeView
 from .offlineview import OfflineView
@@ -183,7 +187,29 @@ class RemoveMixin:
         button.clicked.connect(self.remove_cloud)
         row.addWidget(button)
         row.addStretch(1)
+        if not copy:
+            change = QPushButton(t("ds_button"))
+            change.setFlat(True)
+            change.clicked.connect(self.change_settings)
+            row.addWidget(change)
+        details = QPushButton(t("er_button"))
+        details.setFlat(True)
+        details.clicked.connect(lambda: ErrorsDialog(self.d, self).exec())
+        row.addWidget(details)
         return row
+
+    def change_settings(self):
+        dialog = DriveSettingsDialog(self.d, self)
+        if dialog.exec() != QDialog.DialogCode.Accepted:
+            return
+        try:
+            changed = dialog.save()
+        except (ValueError, OSError, SystemExit) as e:
+            QMessageBox.warning(self, self.d.name, t("failed_with", detail=errors.explain(e)))
+            return
+        reload = getattr(self.window(), "on_added", None)
+        if changed and reload:
+            reload()
 
     def remove_cloud(self):
         dlg = RemoveDialog(self.d, self)
@@ -717,6 +743,7 @@ class SyncPanel(RemoveMixin, QWidget):
                 self.state, text = "active", "🔄 " + (t("working") if self.op_running else t("syncing"))
             elif failed:
                 self.state, text = "error", "⚠ " + t("last_error")
+                self.status.setToolTip(errors.last_problem(self.d.log))
             elif paused:
                 self.state, text = "paused", "⏸ " + t("paused")
             else:
@@ -757,7 +784,8 @@ class SyncPanel(RemoveMixin, QWidget):
                 self.tray.showMessage(t("n_mass_title", name=self.d.name), t("n_mass_body", pct=self.d.max_delete),
                                       warn.Critical, 15000)
             else:
-                self.tray.showMessage(t("n_fail_title", name=self.d.name), t("n_fail_body"), warn.Critical, 10000)
+                self.tray.showMessage(t("n_fail_title", name=self.d.name), errors.last_problem(self.d.log) or t("n_fail_body"),
+                                      warn.Critical, 10000)
             return
         if any(re.search(r"\.conflict\d+", line) for line in lines):
             self.tray.showMessage(t("n_conflict_title", name=self.d.name), t("n_conflict_body"), warn.Warning, 10000)
@@ -850,6 +878,10 @@ class ProblemBanner(QWidget):
         self.button.clicked.connect(self.reconnect)
         lay.addWidget(self.text)
         lay.addWidget(self.button)
+        more = QPushButton(t("er_see"))
+        more.setFlat(True)
+        more.clicked.connect(lambda: ErrorsDialog(self.d, self).exec())
+        lay.addWidget(more)
         self.hide()
 
     def check(self):
@@ -862,6 +894,9 @@ class ProblemBanner(QWidget):
         if problem:
             key = "p_auth" if problem == "auth" else "p_stalled"
             message = t(key, name=self.d.name, since=ago(int(last_ok)))
+            reason = errors.last_problem(self.d.log) if problem == "stalled" else ""
+            if reason:
+                message += " " + reason
             fixable = problem == "auth" and health.can_reconnect(self.d)
             if problem == "auth" and not fixable:
                 message += " " + t("p_manual", remote=self.d.base_remote)
@@ -931,6 +966,17 @@ class Switcher(QWidget):
         self.stack.setCurrentIndex(i)
 
 
+def scrollable(page):
+    """Wrap a page so a small screen can scroll it instead of cutting it off."""
+    area = QScrollArea()
+    area.setWidgetResizable(True)
+    area.setFrameShape(QFrame.Shape.NoFrame)
+    area.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+    area.setWidget(page)
+    area.setMinimumWidth(page.minimumSizeHint().width() + area.verticalScrollBar().sizeHint().width())
+    return area
+
+
 # --------------------------------------------------------------------- window
 class Window(QWidget):
     def __init__(self, drives, tray, on_added=None):
@@ -958,7 +1004,7 @@ class Window(QWidget):
                 QTimer.singleShot(5000, banner.check)
             self.tabs.setCornerWidget(self.gear_button(), Qt.Corner.TopRightCorner)
             self.add_tabs(drives)
-            self.tabs.addTab(BackupView(drives), QIcon.fromTheme("document-save"), t("tab_backups"))
+            self.tabs.addTab(scrollable(BackupView(drives)), QIcon.fromTheme("document-save"), t("tab_backups"))
         else:
             self.setMinimumHeight(420)
             top = QHBoxLayout()
@@ -1020,18 +1066,32 @@ class Window(QWidget):
                 views.append((t("tab_trash"), TrashView(panel.d)))
             if views:
                 page = inner = Switcher([(t("tab_on_demand"), panel), *views])
-            index = self.tabs.addTab(page, QIcon(badge(panel.d.name, 18)), panel.d.name)
+            index = self.tabs.addTab(scrollable(page), QIcon(badge(panel.d.name, 18)), panel.d.name)
             self.places[panel.d.id] = lambda i=index, w=inner: (self.tabs.setCurrentIndex(i),
                                                                 w and w.setCurrentIndex(0))
             for n, copy in enumerate(mine):
                 self.places[copy.d.id] = lambda i=index, w=inner, n=n, v=view: (
                     self.tabs.setCurrentIndex(i), w.setCurrentIndex(1), v.show_copy(n))
 
+    def page(self):
+        page = self.tabs.currentWidget()
+        return page.widget() if isinstance(page, QScrollArea) else page
+
+    def fit_screen(self):
+        """As tall as the content needs, but never taller than the screen."""
+        screen = self.screen()
+        if screen is None or not self.tabs:
+            return
+        wanted = max((self.tabs.widget(i).widget().sizeHint().height() for i in range(self.tabs.count())
+                      if isinstance(self.tabs.widget(i), QScrollArea)), default=500)
+        room = screen.availableGeometry().height() - 60
+        self.resize(max(self.width(), self.minimumSizeHint().width()), min(wanted + 110, room))
+
     def place(self):
         """Which tab and view are open, as "tab:view", to come back to them after a reload."""
         if not self.tabs:
             return "0:0"
-        page = self.tabs.currentWidget()
+        page = Window.page(self)
         view = page.stack.currentIndex() if isinstance(page, Switcher) else 0
         return f"{self.tabs.currentIndex()}:{view}"
 
@@ -1043,7 +1103,7 @@ class Window(QWidget):
         if not self.tabs or not 0 <= tab < self.tabs.count():
             return
         self.tabs.setCurrentIndex(tab)
-        page = self.tabs.currentWidget()
+        page = Window.page(self)
         if isinstance(page, Switcher) and 0 <= view < len(page.buttons):  # the view may be gone
             page.setCurrentIndex(view)
 
@@ -1106,6 +1166,8 @@ def main():
                     getattr(p, fn)()
         if ident:
             win.focus_drive(ident)
+        if not win.isVisible():
+            win.fit_screen()
         win.show()
         win.raise_()
         win.activateWindow()
@@ -1120,6 +1182,19 @@ def main():
         a = QAction(label)
         a.triggered.connect(fn)
         menu.addAction(a)
+    pausing = QAction(t("pause_all"))
+    pausing.setCheckable(True)
+    pausing.setChecked(pause.is_paused())
+
+    def set_paused(on):
+        (pause.pause_all if on else pause.resume_all)()
+        for panel in win.panels:
+            panel.refresh()
+
+    pausing.toggled.connect(set_paused)
+    menu.addAction(pausing)
+    if pause.is_paused():
+        pause.pause_all()  # after a restart the timers come back on their own: keep them paused
     menu.addSeparator()
     for p in win.panels:
         a = QAction(t("open_named", name=p.d.name))

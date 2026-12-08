@@ -38,7 +38,9 @@ def _backup(args):
             try:
                 backup.run(b, flags)
             except backup.BackupError as e:
-                actions.notify("CloudTray", str(e), critical=True)
+                from . import errors
+                reason = errors.last_problem(b.log)
+                actions.notify("CloudTray", f"{reason}\n{e}" if reason else str(e), critical=True)
                 raise
         else:
             backup.remove(backup.find(args.target))
@@ -110,6 +112,8 @@ def main(argv=None):
         print(("created " if created else "already exists: ") + config.CONFIG_FILE)
     elif args.cmd == "install-units":
         units.install(config.load())
+        from . import backup
+        backup.rewrite_units()
     elif args.cmd == "uninstall-units":
         units.uninstall(config.load())
     elif args.cmd == "first-sync":

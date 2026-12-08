@@ -9,7 +9,7 @@ import time
 
 import json
 
-from . import activity, config, downloads, folders, ipc, offline, removal
+from . import activity, config, downloads, errors, folders, ipc, offline, removal
 from .config import Drive
 from .i18n import t
 from .util import human_size, vfs_dirs
@@ -121,7 +121,7 @@ def _release_offline(d, rel, drives, assume_yes):
         for copy in copies:
             offline.release(copy, _rclone)
     except (removal.RemovalError, OSError) as e:
-        notify(d.name, str(e), critical=True)
+        notify(d.name, errors.explain(e), critical=True)
         return False
     finally:
         ipc.send("reload")  # the tray drops the removed copies
@@ -137,7 +137,7 @@ def _exclude_from_offline(d, copy, inner, assume_yes):
     try:
         offline.exclude(copy, inner, _rclone)
     except (removal.RemovalError, OSError) as e:
-        notify(d.name, str(e), critical=True)
+        notify(d.name, errors.explain(e), critical=True)
         return False
     return True
 
@@ -158,7 +158,7 @@ def make_offline(paths, drives, assume_yes=False):
                 offline.include(copy, inner)
                 notify(d.name, t("o_done", path=os.path.join(copy.local, inner)))
             except (removal.RemovalError, OSError) as e:
-                notify(d.name, str(e), critical=True)
+                notify(d.name, errors.explain(e), critical=True)
             return
     if not os.path.isdir(paths[0]):
         notify(d.name, t("o_folders_only"), critical=True)
@@ -195,7 +195,7 @@ def free(paths, drives, assume_yes=False):
             folders.run(d, "release", folder, say=lambda m: None)
             notify(d.name, t("f_released", folder=folder))
         except folders.FolderError as e:
-            notify(d.name, str(e), critical=True)
+            notify(d.name, errors.explain(e), critical=True)
 
 
 def download(paths, drives):
@@ -386,7 +386,7 @@ def _remote_size(d, remote_path):
 
 
 def _notify_error(d, result):
-    notify(d.name, (result.stderr.strip().splitlines() or ["rclone error"])[-1], critical=True)
+    notify(d.name, errors.explain((result.stderr.strip().splitlines() or ["rclone error"])[-1]), critical=True)
 
 
 def copy_to_clipboard(text):
@@ -492,7 +492,7 @@ def back_up(paths, drives, assume_yes=False):
                 return
             job = backup.add(folder, chosen[0].remote, drives, folder=chosen[1], password=chosen[2])
         except backup.BackupError as e:
-            notify("CloudTray", str(e), critical=True)
+            notify("CloudTray", errors.explain(e), critical=True)
             return
     first = not os.path.exists(job.done_flag)  # the first one shows its own progress notification
     if not first:

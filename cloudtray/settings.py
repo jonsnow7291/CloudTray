@@ -1,7 +1,7 @@
 """Preferences of the application, behind the gear button of the panel."""
 from PyQt6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QPushButton, QVBoxLayout)
 
-from . import autosplit
+from . import autosplit, config, pause
 from .i18n import choose_language, chosen_language, t
 from .legend import LegendDialog
 
@@ -21,6 +21,11 @@ class SettingsDialog(QDialog):
         icons = QPushButton(t("help_icons"))
         icons.clicked.connect(lambda: LegendDialog(self).exec())
         form.addRow(t("legend_title"), icons)
+        self.limit = QComboBox()
+        for value in pause.LIMITS:
+            self.limit.addItem(f"{value.replace('k', ' KB/s').replace('M', ' MB/s')}" if value else t("limit_none"), value)
+        self.limit.setCurrentIndex(self.limit.findData(pause.limit()))
+        form.addRow(t("limit_label"), self.limit)
         lay.addLayout(form)
         self.split = QCheckBox(t("autosplit"))
         self.split.setChecked(autosplit.enabled())
@@ -34,6 +39,8 @@ class SettingsDialog(QDialog):
     def apply(self):
         """Save the choices. Returns True if the application must reload to show them."""
         autosplit.set_enabled(self.split.isChecked())
+        if self.limit.currentData() != pause.limit():
+            pause.set_limit(self.limit.currentData(), config.load())
         language = self.language.currentData()
         if language == chosen_language():
             return False

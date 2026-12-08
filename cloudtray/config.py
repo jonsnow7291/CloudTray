@@ -180,6 +180,30 @@ def remove_drive(ident, path=CONFIG_FILE):
     return False
 
 
+def update_drive(ident, changes, path=CONFIG_FILE):
+    """Change keys of one [[drive]] table, leaving the rest of the file (comments included) as it was."""
+    with open(path) as f:
+        lines = f.readlines()
+    starts = [i for i, line in enumerate(lines) if line.strip() == "[[drive]]"]
+    for n, begin in enumerate(starts):
+        end = starts[n + 1] if n + 1 < len(starts) else len(lines)
+        block = "".join(lines[begin:end])
+        m = re.search(r'^\s*remote\s*=\s*"([^"]+)"', block, re.M)
+        if not (m and ident in (m.group(1), slug(m.group(1)))):
+            continue
+        for key, value in changes.items():
+            line = f"{key} = {_toml_value(value)}\n"
+            block, found = re.subn(rf"^[ \t]*{key}[ \t]*=.*\n?", lambda _m: line, block, count=1, flags=re.M)
+            if not found:
+                block = block.rstrip("\n") + "\n" + line + "\n"
+        data = tomllib.loads(block)["drive"][0]
+        Drive(**{k: v for k, v in data.items() if k in Drive.__dataclass_fields__})  # validates before writing
+        with open(path, "w") as f:
+            f.write("".join(lines[:begin]) + block + "".join(lines[end:]))
+        return True
+    return False
+
+
 def write_example(path=CONFIG_FILE):
     os.makedirs(os.path.dirname(path), exist_ok=True)
     if os.path.exists(path):

@@ -164,6 +164,14 @@ una pasada. Requiere la bandeja abierta; los cambios hechos en la nube siguen ll
 El botón de la tuerca abre **Configuración**: idioma (también del menú de Dolphin), qué significa cada icono y la vista
 dividida.
 
+## Ajustes, pausa y velocidad
+
+**Ajustes…** en cada nube cambia su nombre y, en las de bajo demanda, la caché y la carpeta. El menú del icono tiene
+**Pausar sincronizaciones y respaldos**, y en **Configuración** hay un límite de velocidad.
+
+**Errores…** en cada nube muestra qué falló en palabras claras y el mensaje técnico, con un botón para copiarlo sin
+datos personales.
+
 ## Quitar una nube
 
 Desde el panel: abre la pestaña de la nube y usa **Quitar esta nube…**. O desde una terminal:

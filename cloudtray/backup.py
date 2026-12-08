@@ -218,6 +218,7 @@ After=network-online.target
 
 [Service]
 Type=oneshot
+EnvironmentFile=-{config.CONFIG_DIR}/limit.env
 ExecStart={flock} %t/cloudtray-sync.lock "{units._unit_text(sys.executable)}" -m cloudtray backup run {b.id}
 """
 
@@ -294,6 +295,13 @@ def recover(cloud_path, password, target, flags=()):
                             capture_output=True, text=True, env=env)
     if result.returncode != 0:
         raise BackupError((result.stderr.strip().splitlines() or ["rclone error"])[-1])
+
+
+def rewrite_units():
+    """Bring the units of existing backups up to date."""
+    for b in load():
+        units._write(b.unit, render_unit(b))
+    units._systemctl("daemon-reload")
 
 
 def add(source, remote, drives, keep_days=KEEP_DAYS, folder="", password=None):

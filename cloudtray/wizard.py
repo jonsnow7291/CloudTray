@@ -13,7 +13,7 @@ from PyQt6.QtWidgets import (
     QProgressBar, QPushButton, QRadioButton, QVBoxLayout, QWidget, QWizard, QWizardPage,
 )
 
-from . import config, units
+from . import config, errors, units
 from .rcloneconfig import ConfigFlow, default_of
 from .i18n import language, t
 from .util import human_size, sh
@@ -276,7 +276,7 @@ class AccountPage(QWizardPage):
         else:
             sh("rclone", "config", "delete", self.name)  # rclone creates the remote early; do not leave it half-done
             hint = ("\n" + t("w_hint_drive")) if ("ObjectHandle" in detail or "query root" in detail) else ""
-            self.status.setText(t("w_fail", detail=detail or "?") + hint)
+            self.status.setText(t("w_fail", detail=errors.explain(detail or "?")) + hint)
             self.status.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
             log_error(f"connect {self.name} failed: {detail}")
         self.wizard().flow = None

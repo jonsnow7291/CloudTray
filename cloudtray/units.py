@@ -57,6 +57,7 @@ Wants=network-online.target
 
 [Service]
 Type=notify
+EnvironmentFile=-{CONFIG_DIR}/limit.env
 ExecStartPre=-{shlex.join([shutil.which("rm") or "/usr/bin/rm", "-f", d.rc_socket])}
 ExecStart={exe}
 ExecStop={shlex.join([_fusermount(), "-uz", d.local])}
@@ -79,6 +80,7 @@ After=network-online.target
 
 [Service]
 Type=oneshot
+EnvironmentFile=-{CONFIG_DIR}/limit.env
 ExecStart={exe}
 """
 
