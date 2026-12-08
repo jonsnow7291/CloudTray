@@ -72,7 +72,7 @@ public:
             return {};
         }
 
-        const bool es = QLocale().language() == QLocale::Spanish;
+        const bool es = spanish(state);
         auto *menu = new QMenu(QStringLiteral("CloudTray"), parentWidget);
         menu->setIcon(QIcon::fromTheme(QStringLiteral("cloudtray")));
         QMenu *target = menu; // where add() puts the next action
@@ -93,8 +93,12 @@ public:
         };
         if (!anyForeign && (allMount || allTopFolder)) {
             toDownloads();
+            const QJsonArray mounts = state.value(QStringLiteral("mounts")).toArray();
+            const bool offline = allMount && (isKeptOffline(paths.first(), mounts) || isInOfflineFolder(paths.first(), mounts));
             add(QStringLiteral("free"), QStringLiteral("edit-clear-all"),
-                es ? QStringLiteral("Liberar espacio (dejar solo en la nube)") : QStringLiteral("Free up space (keep only in the cloud)"));
+                offline   ? (es ? QStringLiteral("Quitar de este PC (copia sin conexión)") : QStringLiteral("Remove from this PC (offline copy)"))
+                : allMount ? (es ? QStringLiteral("Liberar caché (sigue en la nube)") : QStringLiteral("Clear cache (stays in the cloud)"))
+                           : (es ? QStringLiteral("Dejar solo en la nube") : QStringLiteral("Keep only in the cloud")));
         }
         if (allMount && allGdocs) {
             target = menu;
@@ -116,7 +120,7 @@ public:
         if (allMount) {
             toDownloads();
             add(QStringLiteral("download"), QStringLiteral("download"),
-                es ? QStringLiteral("Descargar ahora (mantener en caché)") : QStringLiteral("Download now (keep in cache)"));
+                es ? QStringLiteral("Descargar por ahora (temporal)") : QStringLiteral("Download for now (temporary)"));
         }
         const QString root = paths.size() == 1 ? rootOf(paths.first(), state.value(QStringLiteral("mounts")).toArray()) : QString();
         // folders can be kept offline; files only when they were taken out of an offline folder
@@ -150,6 +154,13 @@ public:
     }
 
 private:
+    // The language chosen in the panel, or the system's.
+    static bool spanish(const QJsonObject &state)
+    {
+        const QString chosen = state.value(QStringLiteral("language")).toString();
+        return chosen.isEmpty() ? QLocale().language() == QLocale::Spanish : chosen == QStringLiteral("es");
+    }
+
     static bool canBackUp(const QString &folder, const QJsonObject &state)
     {
         if (!QFileInfo(folder).isDir() || !folder.startsWith(QDir::homePath() + QLatin1Char('/'))) {
@@ -177,11 +188,11 @@ private:
         for (const QJsonValue &b : backups) {
             done = done || b.toObject().value(QStringLiteral("path")).toString() == folder;
         }
-        const bool es = QLocale().language() == QLocale::Spanish;
+        const bool es = spanish(state);
         auto *menu = new QMenu(QStringLiteral("CloudTray"), parentWidget);
         menu->setIcon(QIcon::fromTheme(QStringLiteral("cloudtray")));
-        const QString text = done ? (es ? QStringLiteral("Sincronizar copia ahora") : QStringLiteral("Back up now"))
-                                  : (es ? QStringLiteral("Hacer copia de seguridad…") : QStringLiteral("Make a backup…"));
+        const QString text = done ? (es ? QStringLiteral("Respaldar ahora") : QStringLiteral("Back up now"))
+                                  : (es ? QStringLiteral("Respaldar esta carpeta…") : QStringLiteral("Make a backup…"));
         QAction *a = menu->addAction(QIcon::fromTheme(done ? QStringLiteral("view-refresh") : QStringLiteral("document-save")), text);
         connect(a, &QAction::triggered, this, [folder] {
             QProcess::startDetached(QDir::homePath() + QStringLiteral("/.local/bin/cloudtray"),

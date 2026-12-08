@@ -8,6 +8,7 @@ import time
 from PyQt6.QtCore import QObject, QSocketNotifier, QTimer
 
 from . import config
+from .i18n import t
 from .offline import MARKER
 from .util import is_temporary, sd_show, sh
 
@@ -50,6 +51,7 @@ class TreeWatcher:
         if self.fd < 0:
             raise OSError(ctypes.get_errno(), "inotify is not available")
         self.root, self.paths = root, {}
+        self.deleted = []  # what the last read() saw disappear (not just renamed)
         self.add_tree(root)
 
     def add_tree(self, top):
@@ -61,15 +63,17 @@ class TreeWatcher:
 
     def read(self):
         """Paths that changed since the last call (temporary files are ignored)."""
-        changed = []
+        changed, gone, arrived = [], {}, set()
+        self.deleted = []
         while True:
             try:
                 data = os.read(self.fd, 65536)
             except BlockingIOError:
+                self.deleted = [path for path, cookie in gone.items() if not cookie or cookie not in arrived]
                 return changed
             offset = 0
             while offset < len(data):
-                wd, mask, _cookie, length = _HEADER.unpack_from(data, offset)
+                wd, mask, cookie, length = _HEADER.unpack_from(data, offset)
                 offset += _HEADER.size
                 name = os.fsdecode(data[offset:offset + length].rstrip(b"\0"))
                 offset += length
@@ -89,6 +93,10 @@ class TreeWatcher:
                 relative = os.path.relpath(path, self.root)
                 if name != MARKER and not is_temporary(relative):
                     changed.append(path)
+                    if mask & (DELETE | MOVED_FROM):
+                        gone[path] = cookie
+                if mask & MOVED_TO:
+                    arrived.add(cookie)  # same cookie as its MOVED_FROM: a rename, not a deletion
 
     def close(self):
         os.close(self.fd)
@@ -185,3 +193,38 @@ class BackupTarget:
 
     def __init__(self, b):
         self.id, self.local, self.sync_unit, self.timer_unit = f"backup-{b.id}", b.source, b.unit, b.timer
+
+
+class DeleteWarning(QObject):
+    """The first time something is deleted in a synced folder, say that it also goes from the cloud. Once."""
+
+    def __init__(self, drive, tray, parent=None):
+        super().__init__(parent)
+        self.drive, self.tray, self.watcher = drive, tray, None
+        self.flag = f"{config.CONFIG_DIR}/{drive.id}.delete-warned"
+        if os.path.exists(self.flag) or not os.path.isdir(drive.local):
+            return
+        try:
+            self.watcher = TreeWatcher(drive.local)
+        except OSError:
+            return
+        self.notifier = QSocketNotifier(self.watcher.fd, QSocketNotifier.Type.Read, self)
+        self.notifier.activated.connect(self.read)
+
+    def read(self, *_):
+        self.watcher.read()
+        if not self.watcher.deleted:
+            return
+        # a running sync removes what was deleted in the cloud: that is not you
+        if sd_show(self.drive.sync_unit, "ActiveState").get("ActiveState") in ("activating", "active"):
+            return
+        self.warn()
+
+    def warn(self):
+        os.makedirs(config.CONFIG_DIR, exist_ok=True)
+        open(self.flag, "w").close()
+        self.notifier.setEnabled(False)
+        self.watcher.close()
+        self.watcher = None
+        sh("notify-send", "-a", "CloudTray", "-i", "dialog-warning", "-u", "critical",
+           t("n_delete_title", name=self.drive.name), t("n_delete_body"))

@@ -92,7 +92,8 @@ def remove(d, delete_local=False, delete_remote=False, say=print):
 
     for path in (d.filters, d.filters + ".md5", d.log, f"{STATE_DIR}/{d.id}.activity",
                  f"{STATE_DIR}/{d.id}.account", f"{STATE_DIR}/{d.id}.restored",
-                 f"{CONFIG_DIR}/{d.id}.instant", f"{STATE_DIR}/{d.id}.health",
+                 f"{CONFIG_DIR}/{d.id}.instant", f"{CONFIG_DIR}/{d.id}.delete-warned",
+                 f"{STATE_DIR}/{d.id}.health",
                  f"{STATE_DIR}/{d.id}.foreign.json", f"{CACHE_DIR}/{d.id}-sizes.json"):
         if os.path.exists(path):
             os.remove(path)

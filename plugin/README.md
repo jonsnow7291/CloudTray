@@ -8,6 +8,7 @@ Shows a small badge on files and folders inside CloudTray mounts:
 | blue half circle | partially downloaded (more than 256 KB; less is only a file manager peek) | at least one file inside is downloaded |
 | purple arrow | kept offline: it is in the always-local copy | the folder, or one above it, is kept offline |
 | orange shield | (not used) | this local folder has a finished backup in the cloud |
+| blue document | a native Google document (0 bytes here, edited on the web) | (not used) |
 | grey cloud | only in the cloud, downloaded when opened | nothing inside is downloaded |
 
 Items outside CloudTray mounts get no badge. Sync drives are not marked: everything inside them is local.

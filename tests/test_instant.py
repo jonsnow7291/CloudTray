@@ -58,3 +58,16 @@ class WatcherTests(unittest.TestCase):
                     f.write("12345")
             self.assertFalse(instant.is_big(tmp, files=2, size=100))
             self.assertTrue(instant.is_big(tmp, files=2, size=4))
+
+    def test_a_rename_is_not_a_deletion(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            for name in ("a", "b"):
+                open(f"{tmp}/{name}", "w").close()
+            watcher = instant.TreeWatcher(tmp)
+            self.addCleanup(watcher.close)
+            os.rename(f"{tmp}/a", f"{tmp}/renamed")
+            watcher.read()
+            self.assertEqual(watcher.deleted, [])
+            os.remove(f"{tmp}/b")
+            watcher.read()
+            self.assertEqual(watcher.deleted, [f"{tmp}/b"])

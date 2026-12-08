@@ -64,7 +64,8 @@ def write_overlay_map(drives):
     with open(OVERLAY_FILE, "w") as f:
         from . import backup
         backups = [{"path": b.source, "done": b.done_flag} for b in backup.load()]
-        json.dump({"mounts": mounts, "syncs": syncs, "backups": backups}, f)
+        from .i18n import chosen_language
+        json.dump({"mounts": mounts, "syncs": syncs, "backups": backups, "language": chosen_language()}, f)
 
 
 def install_emblems():

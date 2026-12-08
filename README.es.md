@@ -123,10 +123,10 @@ que tenga el enlace**, que pide confirmación antes de hacerlo público.
 
 ### Carpetas sin conexión
 
-Opcional (casilla en la vista **Sin conexión**, apagada por defecto): al entrar en la nube con Dolphin se abre una vista
+Opcional (en **Configuración**, apagada por defecto): al entrar en la nube con Dolphin se abre una vista
 dividida con la copia local.
 
-**Liberar espacio** sobre algo guardado sin conexión quita también su copia local, tras subir lo pendiente: solo ese archivo o subcarpeta, o toda la carpeta si es la que marcaste.
+**Quitar de este PC** sobre algo guardado sin conexión quita también su copia local, tras subir lo pendiente: solo ese archivo o subcarpeta, o toda la carpeta si es la que marcaste.
 
 Con internet usa `~/GoogleDrive`; sin internet, la copia. Dolphin muestra un acceso **(sin conexión)** en el panel
 lateral y la opción **Abrir copia sin conexión** en el menú.
@@ -137,26 +137,29 @@ desde donde se puede quitar. Los documentos de Google no se copian. La carpeta l
 `.cloudtray-offline` que no hay que borrar: sin él rclone frena la sincronización cuando todos los archivos cambian. En Dolphin, lo que está disponible sin conexión
 lleva una **flecha morada**.
 
-## Copias de seguridad
+## Respaldos
 
-Pestaña **Copias**, clic derecho en una carpeta en Dolphin (o `cloudtray backup add ~/carpeta`): copia diaria en un solo sentido a
+Pestaña **Respaldos**, clic derecho en una carpeta en Dolphin (o `cloudtray backup add ~/carpeta`): copia diaria en un solo sentido a
 `CloudTray/<equipo>/<nombre>/current`. Lo reemplazado o borrado pasa a `versions/<fecha_hora>/` y se conserva
 30 días. En Dolphin, las carpetas con una copia terminada llevan un **escudo naranja**. No se copian `node_modules`, entornos de Python, cachés ni temporales.
 
-### Copias cifradas
+### Respaldos cifrados
 
 Marca **Cifrar antes de subir** al crear la copia: contenido y nombres suben ilegibles (`rclone crypt`). **Sin la
 contraseña no hay forma de recuperarlos.** En el panel, **Abrir copia** pide una carpeta y recupera ahí los archivos
 (`cloudtray backup restore <nombre> --to <carpeta>`). En otro equipo, usa **Recuperar una copia cifrada…** en la pestaña
-**Copias**: eliges la carpeta en la nube y escribes la contraseña.
+**Respaldos**: eliges la carpeta en la nube y escribes la contraseña.
 
 ## Sincronizar al guardar
 
-Las copias de seguridad tienen la misma casilla en la pestaña **Copias**: copian un minuto después de guardar, como mucho
+Las copias de seguridad tienen la misma casilla en la pestaña **Respaldos**: copian un minuto después de guardar, como mucho
 cada 5 minutos.
 
 Casilla en cada sincronización, apagada por defecto: unos segundos después de cambiar algo en la carpeta local se lanza
 una pasada. Requiere la bandeja abierta; los cambios hechos en la nube siguen llegando con el temporizador.
+
+El botón de la tuerca abre **Configuración**: idioma (también del menú de Dolphin), qué significa cada icono y la vista
+dividida.
 
 ## Quitar una nube
 

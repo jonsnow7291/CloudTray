@@ -26,6 +26,7 @@ namespace
 {
 struct Mount {
     QString local; // e.g. /home/user/GoogleDrive
+    bool google = false; // native Google documents show up as empty Office files
     QString remote; // rclone remote name without the colon, e.g. gdrive
     QList<std::pair<QString, QString>> offline; // folder inside the mount -> its always-local copy
     QString metaDir; // resolved vfsMeta/<remote>{hash}
@@ -106,6 +107,11 @@ private:
             }
             for (Mount &m : m_mounts) {
                 if (path.startsWith(m.local + QLatin1Char('/'))) {
+                    const QFileInfo item(path);
+                    static const QStringList office{QStringLiteral("docx"), QStringLiteral("xlsx"), QStringLiteral("pptx")};
+                    if (m.google && item.isFile() && item.size() == 0 && office.contains(item.suffix().toLower())) {
+                        return {QStringLiteral("cloudtray-gdoc")};
+                    }
                     return overlaysFor(m, path.mid(m.local.size() + 1));
                 }
             }
@@ -234,6 +240,7 @@ private:
             Mount m;
             m.local = QDir::cleanPath(o.value(QStringLiteral("local")).toString());
             m.remote = o.value(QStringLiteral("remote")).toString();
+            m.google = o.value(QStringLiteral("google")).toBool();
             const QJsonArray offline = o.value(QStringLiteral("offline")).toArray();
             for (const QJsonValue &f : offline) {
                 m.offline.append({f.toObject().value(QStringLiteral("path")).toString(), f.toObject().value(QStringLiteral("local")).toString()});

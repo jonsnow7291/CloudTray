@@ -120,6 +120,8 @@ class BackupView(QWidget):
         for button in (self.b_run, self.b_open, self.b_remove, self.on_save):
             button.setEnabled(self.selected() is not None)
         on = self.selected() is not None and instant.enabled(instant.BackupTarget(backup.find(self.selected())))
+        encrypted = self.selected() is not None and backup.find(self.selected()).encrypted
+        self.b_open.setText(t("b_recover_this" if encrypted else "b_open"))
         self.on_save.blockSignals(True)
         self.on_save.setChecked(on)
         self.on_save.blockSignals(False)

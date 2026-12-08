@@ -14,7 +14,7 @@ EN = {
     "recent_changes": "Recent changes", "no_changes": "No recent changes",
     "no_cached": "No files opened yet", "sync_every": "Sync every",
     "sync_now": "Sync now", "pause": "Pause", "resume": "Resume", "open_folder": "Open folder",
-    "on_web": "On the web", "free_space": "Free up space", "restart_mount": "Restart mount",
+    "on_web": "On the web", "free_space": "Clear cache", "restart_mount": "Restart mount",
     "in_progress": "in progress…", "paused_next": "Paused", "files": "{n} files",
     "used_of": "{used} used of {total}", "cache_of": "{used} of {limit} cache", "offline": "offline",
     "partial": "partial, {got} of {size}", "starting": "Starting…",
@@ -34,7 +34,7 @@ EN = {
     "n_conflict_body": "A file changed on both sides. The newest was kept and the other copy got a "
                        ".conflict suffix.",
     "n_done": "Sync finished", "n_freed": "Space freed",
-    "q_free_title": "Free up space",
+    "q_free_title": "Clear cache",
     "q_free_body": "Downloaded files of {name} will be removed from this computer. They stay in your "
                    "drive and are downloaded again when opened.\n\nFiles in use or not uploaded yet are kept. Continue?",
     "q_keep": "«{folder}» ({size}) will be downloaded to this computer and kept in sync.\n\nContinue?",
@@ -145,7 +145,16 @@ EN = {
     "b_unknown": "No backup named {name}", "b_missing": "{path} does not exist", "b_too_broad": "Choose a folder, not your whole home.",
     "b_managed": "That overlaps a cloud folder ({path}).", "b_exists": "{path} is already backed up.",
     "b_empty": "{path} is empty or missing: the backup was not run.", "b_failed": "Backup of {name} failed, see {log}",
-    "m_open": "Open", "m_free": "Free up space (keep only in the cloud)",
+    "close": "Close", "settings": "Settings", "legend_title": "What the icons mean", "b_recover_this": "Recover…",
+    "legend_offline": "<b>Always on this PC</b>: has an offline copy.", "legend_local": "<b>Downloaded</b>: in the cache; it may be cleared later.",
+    "legend_partial": "<b>Partly downloaded</b>.", "legend_cloud": "<b>Only in the cloud</b>: downloaded when opened.",
+    "legend_gdoc": "<b>Google document</b>: shows 0 bytes and is edited on the web. Right click to convert it.",
+    "legend_backup": "<b>Backed up folder</b>: there is a copy in the cloud.",
+    "legend_note": "Deleting in ProtonDrive or in an offline copy also deletes in the cloud.",
+    "help_icons": "Icons…", "language_label": "Language", "language_system": "System",
+    "sync_delete_hint": "Careful: what you delete here is also deleted in the cloud.",
+    "n_delete_title": "You deleted something in {name}", "n_delete_body": "This folder is synced: it will also be deleted in the cloud. To free space without deleting, use «Remove from this PC». This warning is shown only once.",
+    "m_open": "Open", "m_free": "Remove from this PC (stays in the cloud)",
     "place_offline": "{name} (offline)", "o_missing": "«{name}» has no offline copy.",
     "offline_hint": "Use these copies when you have no internet. They match the cloud at each sync; if the same file changes on both sides in between, the newer one wins and the other is kept as a conflict copy.",
     "col_name": "Folder or file", "col_size": "Size",
@@ -188,7 +197,7 @@ ES = {
     "recent_changes": "Últimos cambios", "no_changes": "Sin cambios recientes",
     "no_cached": "Todavía no has abierto ningún archivo", "sync_every": "Sincronizar cada",
     "sync_now": "Sincronizar ahora", "pause": "Pausar", "resume": "Reanudar", "open_folder": "Abrir carpeta",
-    "on_web": "En la web", "free_space": "Liberar espacio", "restart_mount": "Reiniciar montaje",
+    "on_web": "En la web", "free_space": "Liberar caché", "restart_mount": "Reiniciar montaje",
     "in_progress": "en curso…", "paused_next": "Pausada", "files": "{n} archivos",
     "used_of": "{used} usados de {total}", "cache_of": "{used} de {limit} de caché", "offline": "sin conexión",
     "partial": "parcial, {got} de {size}", "starting": "Iniciando…",
@@ -208,7 +217,7 @@ ES = {
     "n_conflict_body": "Un archivo cambió en los dos lados. Se conservó el más reciente y la otra versión "
                        "quedó con el sufijo .conflict.",
     "n_done": "Sincronización completada", "n_freed": "Espacio liberado",
-    "q_free_title": "Liberar espacio",
+    "q_free_title": "Liberar caché",
     "q_free_body": "Se quitarán de este equipo los archivos descargados de {name}. Siguen en tu nube y se "
                    "vuelven a bajar al abrirlos.\n\nSe conservan los que estén en uso o sin subir. ¿Continuar?",
     "q_keep": "Se descargará «{folder}» ({size}) a este equipo y se mantendrá sincronizada.\n\n¿Continuar?",
@@ -296,31 +305,40 @@ ES = {
     "act_restored": "Restaurado",
     "instant": "Sincronizar también unos segundos después de guardar algo aquí",
     "b_encrypt": "Cifrar antes de subir", "b_password": "Contraseña", "b_repeat": "Repítela",
-    "b_encrypt_warning": "Si pierdes esta contraseña, la copia NO se podrá recuperar: nadie puede restablecerla. Anótala en un lugar seguro, fuera de este equipo.",
+    "b_encrypt_warning": "Si pierdes esta contraseña, el respaldo NO se podrá recuperar: nadie puede restablecerla. Anótala en un lugar seguro, fuera de este equipo.",
     "b_short_password": "La contraseña necesita al menos {n} caracteres.", "b_mismatch": "Las contraseñas no coinciden.",
     "b_crypt_failed": "No se pudo preparar el cifrado.", "b_restore_to": "¿En qué carpeta lo recupero?",
     "b_restored": "Recuperado en {path}", "b_restore_failed": "No se pudo recuperar en {path}",
-    "b_recover": "Recuperar una copia cifrada…", "b_recover_title": "Recuperar una copia cifrada", "b_into": "Guardar en",
-    "b_recover_hint": "Para copias hechas en este u otro equipo. Elige la carpeta de la copia en la nube (CloudTray / equipo / nombre) y escribe su contraseña.",
-    "b_recovering": "Descargando y descifrando…", "b_wrong_password": "Contraseña incorrecta, o esa carpeta no es una copia cifrada.",
-    "b_instant": "Copiar también un minuto después de guardar (como mucho cada 5 minutos)",
-    "b_instant_big": "Esta carpeta es grande (más de 2000 archivos o 1 GB). Cada copia la compara entera, lo que gasta procesador y red, hasta cada 5 minutos mientras trabajes en ella. Normalmente basta con la copia diaria.\n\n¿Activarlo de todos modos?",
-    "b_dialog": "Hacer copia de seguridad", "b_location": "Ubicación", "b_change": "Cambiar…", "b_default": "Por defecto",
+    "b_recover": "Recuperar un respaldo cifrado…", "b_recover_title": "Recuperar un respaldo cifrado", "b_into": "Guardar en",
+    "b_recover_hint": "Para respaldos hechos en este u otro equipo. Elige su carpeta en la nube (CloudTray / equipo / nombre) y escribe la contraseña.",
+    "b_recovering": "Descargando y descifrando…", "b_wrong_password": "Contraseña incorrecta, o esa carpeta no es un respaldo cifrado.",
+    "b_instant": "Respaldar también un minuto después de guardar (como mucho cada 5 minutos)",
+    "b_instant_big": "Esta carpeta es grande (más de 2000 archivos o 1 GB). Cada respaldo la compara entera, lo que gasta procesador y red, hasta cada 5 minutos mientras trabajes en ella. Normalmente basta con el diario.\n\n¿Activarlo de todos modos?",
+    "b_dialog": "Respaldar carpeta", "b_location": "Ubicación", "b_change": "Cambiar…", "b_default": "Por defecto",
     "b_preview": "Se guardará en: <b>{path}</b>", "b_outside": "Elige una carpeta dentro de {path}.", "b_bad_folder": "Esa ubicación no es válida.",
-    "b_notes": "Copia en un solo sentido, una vez al día: nada de la nube modifica tu carpeta. Lo reemplazado o borrado se guarda {days} días. Los archivos secretos que haya dentro (contraseñas, .env) también se suben. Las carpetas grandes tardan horas la primera vez.",
+    "b_notes": "Respaldo en un solo sentido, una vez al día: nada de la nube modifica tu carpeta. Lo reemplazado o borrado se guarda {days} días. Los archivos secretos que haya dentro (contraseñas, .env) también se suben. Las carpetas grandes tardan horas la primera vez.",
     "o_bad_name": "El nombre de esa carpeta tiene caracteres no permitidos. Cámbiale el nombre primero.",
     "b_taken_folder": "Ya hay otra cosa en {path}. Elige otra ubicación.",
-    "b_running": "Copiando «{name}»…", "b_preparing": "Revisando los archivos…", "b_done": "Copia de «{name}» terminada.", "b_no_cloud": "Primero agrega una nube en modo bajo demanda.",
-    "tab_backups": "Copias", "col_cloud": "Nube", "b_add": "Añadir carpeta…", "b_now": "Copiar ahora",
-    "b_open": "Abrir copia", "b_remove": "Quitar…",
-    "b_hint": "Copia en un solo sentido, de este equipo a la nube, una vez al día. Lo que una copia reemplace o borre se guarda en «versions».",
-    "b_confirm": "{path} se copiará a {cloud} una vez al día. Nada de la nube modifica tu carpeta.\n\nLo reemplazado o borrado se guarda {days} días. Los archivos secretos que haya dentro (contraseñas, .env) también se suben. Las carpetas grandes tardan horas la primera vez.\n\n¿Continuar?",
-    "b_remove_q": "¿Dejar de copiar {path}? Lo que ya está en la nube se conserva.",
-    "b_not_yet": "Todavía no hay nada: espera a que termine la primera copia.",
-    "b_unknown": "No hay una copia llamada {name}", "b_missing": "{path} no existe", "b_too_broad": "Elige una carpeta, no toda tu carpeta personal.",
-    "b_managed": "Se cruza con una carpeta de nube ({path}).", "b_exists": "{path} ya tiene copia de seguridad.",
-    "b_empty": "{path} está vacía o no existe: no se hizo la copia.", "b_failed": "Falló la copia de {name}, revisa {log}",
-    "m_open": "Abrir", "m_free": "Liberar espacio (dejar solo en la nube)",
+    "b_running": "Respaldando «{name}»…", "b_preparing": "Revisando los archivos…", "b_done": "Respaldo de «{name}» terminado.", "b_no_cloud": "Primero agrega una nube en modo bajo demanda.",
+    "tab_backups": "Respaldos", "col_cloud": "Nube", "b_add": "Añadir carpeta…", "b_now": "Respaldar ahora",
+    "b_open": "Abrir respaldo", "b_remove": "Quitar…",
+    "b_hint": "Respaldo en un solo sentido, de este equipo a la nube, una vez al día. Lo que un respaldo reemplace o borre se guarda en «versions».",
+    "b_confirm": "{path} se respaldará en {cloud} una vez al día. Nada de la nube modifica tu carpeta.\n\n¿Continuar?",
+    "b_remove_q": "¿Dejar de respaldar {path}? Lo que ya está en la nube se conserva.",
+    "b_not_yet": "Todavía no hay nada: espera a que termine el primer respaldo.",
+    "b_unknown": "No hay un respaldo llamado {name}", "b_missing": "{path} no existe", "b_too_broad": "Elige una carpeta, no toda tu carpeta personal.",
+    "b_managed": "Se cruza con una carpeta de nube ({path}).", "b_exists": "{path} ya tiene respaldo.",
+    "b_empty": "{path} está vacía o no existe: no se hizo el respaldo.", "b_failed": "Falló el respaldo de {name}, revisa {log}",
+    "close": "Cerrar", "settings": "Configuración", "legend_title": "Qué significan los iconos", "b_recover_this": "Recuperar…",
+    "legend_offline": "<b>Siempre en este PC</b>: tiene copia sin conexión.", "legend_local": "<b>Descargado</b>: está en la caché y puede limpiarse más adelante.",
+    "legend_partial": "<b>Descargado a medias</b>.", "legend_cloud": "<b>Solo en la nube</b>: se descarga al abrirlo.",
+    "legend_gdoc": "<b>Documento de Google</b>: marca 0 bytes y se edita en la web. Con clic derecho se puede convertir.",
+    "legend_backup": "<b>Carpeta respaldada</b>: hay una copia en la nube.",
+    "legend_note": "Borrar en ProtonDrive o en una copia sin conexión también borra en la nube.",
+    "help_icons": "Iconos…", "language_label": "Idioma", "language_system": "El del sistema",
+    "sync_delete_hint": "Cuidado: lo que borres aquí también se borra en la nube.",
+    "n_delete_title": "Borraste algo en {name}", "n_delete_body": "Esta carpeta se sincroniza: también se borrará en la nube. Para liberar espacio sin borrar, usa «Quitar de este PC». Este aviso sale una sola vez.",
+    "m_open": "Abrir", "m_free": "Quitar de este PC (sigue en la nube)",
     "place_offline": "{name} (sin conexión)", "o_missing": "«{name}» no tiene copia sin conexión.",
     "offline_hint": "Usa estas copias cuando no tengas internet. Se igualan con la nube en cada sincronización; si el mismo archivo cambia en los dos lados entre medias, gana el más nuevo y el otro queda como copia de conflicto.",
     "col_name": "Carpeta o archivo", "col_size": "Tamaño",
@@ -350,7 +368,30 @@ ES = {
 }
 
 
+def _language_file():
+    base = os.environ.get("CLOUDTRAY_CONFIG_DIR") or os.path.expanduser("~/.config/cloudtray")
+    return os.path.join(base, "language")
+
+
+def chosen_language():
+    """"es", "en" or "" to follow the system."""
+    try:
+        with open(_language_file()) as f:
+            value = f.read().strip()
+    except OSError:
+        return ""
+    return value if value in ("es", "en") else ""
+
+
+def choose_language(value):
+    os.makedirs(os.path.dirname(_language_file()), exist_ok=True)
+    with open(_language_file(), "w") as f:
+        f.write(value)
+
+
 def language():
+    if chosen_language():
+        return chosen_language()
     loc = os.environ.get("LC_ALL") or os.environ.get("LC_MESSAGES") or os.environ.get("LANG") or ""
     return "es" if loc.lower().startswith("es") else "en"
 

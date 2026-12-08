@@ -11,6 +11,7 @@ from pathlib import Path
 from PyQt6.QtCore import QObject, QProcess, QRect, Qt, QTimer, QUrl, pyqtSignal
 from PyQt6.QtGui import QAction, QColor, QDesktopServices, QFont, QIcon, QPainter, QPixmap
 from PyQt6.QtWidgets import (
+    QToolButton,
     QStackedWidget,
     QApplication, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QGridLayout, QHBoxLayout, QLabel, QListWidget, QListWidgetItem, QMenu,
     QMessageBox, QProgressBar, QPushButton, QSystemTrayIcon, QTabWidget, QVBoxLayout, QWidget,
@@ -21,6 +22,7 @@ from .backupview import BackupView
 from . import actions, activity, config, downloads, health, instant, ipc, offline
 from .config import CACHE_DIR, RCLONE_CACHE, SYSTEMD_DIR
 from .i18n import t
+from .settings import SettingsDialog
 from .offlineview import OfflineView
 from .trashview import TrashView
 from .util import (
@@ -540,11 +542,16 @@ class SyncPanel(RemoveMixin, QWidget):
         row.addWidget(self.combo)
         row.addStretch(1)
         root.addLayout(row)
+        careful = QLabel(t("sync_delete_hint"))
+        careful.setStyleSheet("color: #e67e22")
+        careful.setWordWrap(True)
+        root.addWidget(careful)
         on_save = QCheckBox(t("instant"))
         on_save.setChecked(instant.enabled(d))
         on_save.toggled.connect(lambda on: instant.set_enabled(d, on))
         root.addWidget(on_save)
         self.instant = instant.InstantSync(d, self)
+        self.delete_warning = instant.DeleteWarning(d, tray, self)
 
         btns = QHBoxLayout()
         self.b_sync, self.b_pause = QPushButton(t("sync_now")), QPushButton(t("pause"))
@@ -946,6 +953,12 @@ class Window(QWidget):
                 timer.timeout.connect(banner.check)
                 timer.start(60_000)
                 QTimer.singleShot(5000, banner.check)
+            gear = QToolButton()
+            gear.setIcon(QIcon.fromTheme("configure", asset_icon("gear.svg")))
+            gear.setToolTip(t("settings"))
+            gear.setAutoRaise(True)
+            gear.clicked.connect(self.open_settings)
+            self.tabs.setCornerWidget(gear, Qt.Corner.TopRightCorner)
             self.add_tabs(drives)
             self.tabs.addTab(BackupView(drives), QIcon.fromTheme("document-save"), t("tab_backups"))
         else:
@@ -960,6 +973,11 @@ class Window(QWidget):
         row.addWidget(add)
         lay.addLayout(row)
         self.update_tray()
+
+    def open_settings(self):
+        dialog = SettingsDialog(self)
+        if dialog.exec() == SettingsDialog.DialogCode.Accepted and dialog.apply() and self.on_added:
+            self.on_added()  # reload with the new texts
 
     def add_cloud(self):
         from .wizard import SetupWizard

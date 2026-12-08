@@ -137,9 +137,9 @@ link**, which asks before making it public.
 Use the mount when online and the copy when offline: Dolphin gets an **(offline)** shortcut in its side panel and an
 **Open offline copy** menu entry.
 
-**Free up space** on something kept offline also removes its local copy, after uploading pending changes: just that file or subfolder, or the whole folder if that is what you marked.
+**Remove from this PC** on something kept offline also removes its local copy, after uploading pending changes: just that file or subfolder, or the whole folder if that is what you marked.
 
-Optional (checkbox in the **Offline** view, off by default): entering the drive in Dolphin opens a split view with the
+Optional (in **Settings**, off by default): entering the drive in Dolphin opens a split view with the
 local copy.
 
 **Make available offline** on a folder of a mount keeps a copy in `<mount folder>-offline/`, synced both ways every 15
@@ -163,6 +163,8 @@ Backups have the same checkbox in the **Backups** tab: a minute after saving, at
 
 A checkbox on every sync, off by default: a few seconds after something changes in the local folder a run starts. Needs
 the tray running; changes made in the cloud still arrive with the timer.
+
+The gear button opens **Settings**: language (Dolphin menu included), what each icon means and the split view.
 
 ## Limitations
 
