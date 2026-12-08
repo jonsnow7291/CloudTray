@@ -136,23 +136,46 @@ private:
             const QFileInfo info(dataPath);
             if (info.isDir()) {
                 QDirIterator files(dataPath, QDir::Files | QDir::Hidden, QDirIterator::Subdirectories);
-                return {files.hasNext() ? QStringLiteral("cloudtray-partial") : QStringLiteral("cloudtray-cloud")};
-            }
-            QFile f(metaPath);
-            if (info.exists() && f.open(QIODevice::ReadOnly)) {
-                const QJsonObject o = QJsonDocument::fromJson(f.readAll()).object();
-                const qint64 size = o.value(QStringLiteral("Size")).toVariant().toLongLong();
-                qint64 have = 0;
-                const QJsonArray ranges = o.value(QStringLiteral("Rs")).toArray();
-                for (const QJsonValue &r : ranges) {
-                    have += r.toObject().value(QStringLiteral("Size")).toVariant().toLongLong();
+                while (files.hasNext()) {
+                    const QString file = files.next();
+                    if (downloaded(dir + QLatin1Char('/') + rel + file.mid(dataPath.size())) != Content::None) {
+                        return {QStringLiteral("cloudtray-partial")};
+                    }
                 }
-                return {have >= size ? QStringLiteral("cloudtray-local") : QStringLiteral("cloudtray-partial")};
+                return {QStringLiteral("cloudtray-cloud")};
+            }
+            const Content content = info.exists() ? downloaded(metaPath) : Content::None;
+            if (content != Content::None) {
+                return {content == Content::All ? QStringLiteral("cloudtray-local") : QStringLiteral("cloudtray-partial")};
             }
         }
         // Nothing downloaded: a file is cloud-only, a folder has nothing inside on this computer.
         // (A folder cannot be called "complete" without listing the whole cloud, which would hit the network.)
         return {QStringLiteral("cloudtray-cloud")};
+    }
+
+    enum class Content { None, Some, All };
+
+    // How much of a file is in the cache, according to its rclone metadata.
+    static Content downloaded(const QString &metaPath)
+    {
+        QFile f(metaPath);
+        if (!f.open(QIODevice::ReadOnly)) {
+            return Content::None;
+        }
+        const QJsonObject o = QJsonDocument::fromJson(f.readAll()).object();
+        const qint64 size = o.value(QStringLiteral("Size")).toVariant().toLongLong();
+        qint64 have = 0;
+        const QJsonArray ranges = o.value(QStringLiteral("Rs")).toArray();
+        for (const QJsonValue &r : ranges) {
+            have += r.toObject().value(QStringLiteral("Size")).toVariant().toLongLong();
+        }
+        if (have >= size) {
+            return Content::All;
+        }
+        // File managers read the start of a file to identify it: that is not a download.
+        constexpr qint64 peek = 256 * 1024;
+        return have > peek ? Content::Some : Content::None;
     }
 
     QString metaDirFor(Mount &m)

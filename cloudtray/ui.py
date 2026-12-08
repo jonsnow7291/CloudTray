@@ -125,6 +125,9 @@ class RemoveDialog(QDialog):
         return self.remote.isChecked()
 
 
+PEEK_BYTES = 256 * 1024  # same limit as the Dolphin plugin
+
+
 class RemoveMixin:
     """Adds a "Remove this cloud…" button to a panel."""
 
@@ -371,6 +374,8 @@ class MountPanel(RemoveMixin, QWidget):
                         data = os.path.join(base.replace("/vfsMeta/", "/vfs/"), os.path.relpath(p, base))
                         if is_temporary(os.path.relpath(p, base)) or not os.path.exists(data):  # freed: rclone may write the metadata again from memory
                             continue
+                        if have < size and have <= PEEK_BYTES:
+                            continue  # only the start was read, to identify the file
                         total += have
                         items.append((mtime, os.path.relpath(p, base), have, size))
             items.sort(reverse=True)
