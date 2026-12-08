@@ -1,0 +1,9 @@
+post_install() {
+  echo ":: Open CloudTray from the application menu (or run: cloudtray)."
+  echo ":: To start it with your session:"
+  echo "     mkdir -p ~/.config/autostart && cp /usr/share/applications/cloudtray.desktop ~/.config/autostart/"
+}
+
+post_upgrade() {
+  echo ":: Restart CloudTray, and Dolphin if it was open, to use the new version."
+}

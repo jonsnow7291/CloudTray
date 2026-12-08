@@ -1,25 +1,34 @@
-# Maintainer: Your Name <you@example.com>
+# Maintainer: jonsnow7291 <jonsnow7291@users.noreply.github.com>
 pkgname=cloudtray
 pkgver=0.1.0
 pkgrel=1
-pkgdesc="System tray panel for rclone: on-demand mounts and two-way syncs with per-folder control"
-arch=('any')
+pkgdesc="System tray panel for rclone: on-demand mounts, offline folders, syncs and backups, with Dolphin integration"
+arch=('x86_64' 'aarch64')
 url="https://github.com/jonsnow7291/CloudTray"
 license=('MIT')
-depends=('python' 'python-pyqt6' 'qt6-svg' 'rclone' 'fuse3')
-makedepends=('python-build' 'python-installer' 'python-setuptools' 'python-wheel')
-source=("$pkgname-$pkgver.tar.gz::$url/archive/v$pkgver.tar.gz")
+depends=('python' 'python-pyqt6' 'qt6-svg' 'rclone' 'fuse3' 'hicolor-icon-theme')
+makedepends=('python-build' 'python-installer' 'python-setuptools' 'python-wheel' 'qt6-base' 'kio')
+optdepends=('dolphin: context menu and status badges'
+            'kio: context menu and status badges'
+            'kdialog: confirmation windows of the file manager actions'
+            'libnotify: notifications'
+            'util-linux: one sync at a time (flock)')
+install=cloudtray.install
+source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")
 sha256sums=('SKIP')
 
 build() {
   cd "CloudTray-$pkgver"
   python -m build --wheel --no-isolation
+  make -C plugin all
 }
 
 package() {
   cd "CloudTray-$pkgver"
   python -m installer --destdir="$pkgdir" dist/*.whl
+  make -C plugin DESTDIR="$pkgdir" install
   install -Dm644 packaging/cloudtray.desktop "$pkgdir/usr/share/applications/cloudtray.desktop"
   install -Dm644 cloudtray/assets/cloudtray.svg "$pkgdir/usr/share/icons/hicolor/scalable/apps/cloudtray.svg"
+  install -Dm644 -t "$pkgdir/usr/share/icons/hicolor/scalable/emblems" cloudtray/assets/emblems/*.svg
   install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
 }

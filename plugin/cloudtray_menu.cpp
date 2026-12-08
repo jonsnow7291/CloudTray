@@ -13,6 +13,7 @@
 #include <QLocale>
 #include <QMenu>
 #include <QProcess>
+#include <QStandardPaths>
 
 class CloudTrayMenu : public KAbstractFileItemActionPlugin
 {
@@ -87,7 +88,7 @@ public:
         auto add = [&](const QString &action, const QString &icon, const QString &text) {
             QAction *a = target->addAction(QIcon::fromTheme(icon), text);
             connect(a, &QAction::triggered, this, [action, paths] {
-                QProcess::startDetached(QDir::homePath() + QStringLiteral("/.local/bin/cloudtray"),
+                QProcess::startDetached(program(),
                                         QStringList{QStringLiteral("action"), action} + paths);
             });
         };
@@ -154,6 +155,17 @@ public:
     }
 
 private:
+    // The per-user install (install.sh) wins; otherwise the one of a distribution package.
+    static QString program()
+    {
+        const QString local = QDir::homePath() + QStringLiteral("/.local/bin/cloudtray");
+        if (QFileInfo(local).isExecutable()) {
+            return local;
+        }
+        const QString found = QStandardPaths::findExecutable(QStringLiteral("cloudtray"));
+        return found.isEmpty() ? QStringLiteral("/usr/bin/cloudtray") : found;
+    }
+
     // The language chosen in the panel, or the system's.
     static bool spanish(const QJsonObject &state)
     {
@@ -195,7 +207,7 @@ private:
                                   : (es ? QStringLiteral("Respaldar esta carpeta…") : QStringLiteral("Make a backup…"));
         QAction *a = menu->addAction(QIcon::fromTheme(done ? QStringLiteral("view-refresh") : QStringLiteral("document-save")), text);
         connect(a, &QAction::triggered, this, [folder] {
-            QProcess::startDetached(QDir::homePath() + QStringLiteral("/.local/bin/cloudtray"),
+            QProcess::startDetached(program(),
                                     {QStringLiteral("action"), QStringLiteral("backup"), folder});
         });
         return {menu->menuAction()};
