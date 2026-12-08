@@ -4,6 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>CloudTray: tus nubes en la bandeja de Linux</title>
+<meta property="og:type" content="website">
+<meta property="og:title" content="CloudTray: tu nube en Linux, sin llenar el disco">
+<meta property="og:description" content="Google Drive, OneDrive y Proton Drive en tu Linux: bajo demanda, sin conexión y con respaldos.">
+<meta property="og:url" content="https://jonsnow7291.github.io/CloudTray/">
+<meta property="og:image" content="https://jonsnow7291.github.io/CloudTray/img/compartir.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
 <meta name="description" content="Google Drive, OneDrive, Proton Drive y otras nubes en Linux: bajo demanda, sin conexión y con respaldos. Sobre rclone.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cg fill='%233d8bfd'%3E%3Ccircle cx='20' cy='40' r='9'/%3E%3Ccircle cx='32' cy='30' r='14'/%3E%3Ccircle cx='46' cy='38' r='10'/%3E%3Crect x='20' y='38' width='26' height='11'/%3E%3C/g%3E%3C/svg%3E">
 <style>
@@ -113,6 +121,10 @@ section{padding:64px 0}
 .pick button[aria-pressed="true"] .dot{box-shadow:0 0 0 2px #fff}
 .cloudsay{min-height:2em;margin:12px 0 0}
 .report{margin-top:30px;font-size:.93rem;color:var(--soft)}
+.explorer{display:grid;grid-template-columns:1fr;gap:30px;margin-top:24px;max-width:900px}
+.explorer figure{margin:0}
+.explorer img{width:100%;height:auto;border-radius:12px;border:1px solid var(--line);box-shadow:0 22px 44px -28px rgba(27,95,208,.65)}
+.explorer figcaption{margin-top:10px;font-size:.92rem;color:var(--soft)}
 .shots{display:flex;gap:22px;margin-top:28px;overflow-x:auto;padding-bottom:10px;align-items:flex-start;scroll-snap-type:x mandatory}
 .shots figure{margin:0;flex:0 0 min(330px,82vw);scroll-snap-align:start}
 .shots img{width:100%;height:auto;border-radius:12px;border:1px solid var(--line);box-shadow:0 18px 36px -24px rgba(27,95,208,.6)}
@@ -191,13 +203,19 @@ footer{padding:36px 0 56px;color:var(--soft);font-size:.92rem}
 
 <section id="capturas">
   <div class="wrap">
-    <h2>Así se ve</h2>
+    <h2>Dentro de tu explorador de archivos</h2>
+    <p>Cada archivo muestra dónde está, y el clic derecho hace el resto.</p>
+    <div class="explorer">
+      <figure><img src="img/dolphin-iconos.png" width="1000" height="390" loading="lazy" alt="Dolphin con una carpeta de nube: cada carpeta y archivo tiene un icono de estado"><figcaption>Descargado, a medias, solo en la nube o siempre en tu PC, de un vistazo.</figcaption></figure>
+      <figure><img src="img/dolphin-menu.png" width="1000" height="700" loading="lazy" alt="Menú de clic derecho de Dolphin con el submenú CloudTray abierto en Descargas"><figcaption>Descargar, quitar de tu PC, ver en la web y compartir.</figcaption></figure>
+    </div>
+    <h2 style="margin-top:56px">El panel</h2>
     <div class="shots">
       <figure><img src="img/bienvenida.png" width="540" height="480" loading="lazy" alt="Pantalla de bienvenida con el botón Agregar mi primera nube"><figcaption>La primera vez te lleva a conectar tu nube.</figcaption></figure>
       <figure><img src="img/panel.png" width="540" height="830" loading="lazy" alt="Panel de Google Drive con la actividad reciente y los archivos descargados"><figcaption>Qué pasó y qué tienes en tu PC.</figcaption></figure>
       <figure><img src="img/respaldos.png" width="540" height="520" loading="lazy" alt="Pestaña de respaldos con dos carpetas, una de ellas cifrada"><figcaption>Respaldos diarios, con cifrado si quieres.</figcaption></figure>
     </div>
-    <p class="small">Capturas con datos de ejemplo.</p>
+    <p class="small">Capturas con carpetas y datos de ejemplo. El explorador es Dolphin, de KDE.</p>
   </div>
 </section>
 
@@ -268,6 +286,7 @@ footer{padding:36px 0 56px;color:var(--soft);font-size:.92rem}
 
 <footer>
   <div class="wrap">
+    <p>¿Te sirve? <a href="https://github.com/jonsnow7291/CloudTray">Deja una estrella en GitHub</a>: ayuda a que otras personas lo encuentren.</p>
     CloudTray es un proyecto independiente, sin relación con Google, Microsoft, Proton ni rclone.<br>
     <a href="privacy.html">Política de privacidad</a> | <a href="https://github.com/jonsnow7291/CloudTray">Código fuente</a> | <a href="https://github.com/jonsnow7291/CloudTray#readme">Documentation in English</a>
   </div>

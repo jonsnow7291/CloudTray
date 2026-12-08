@@ -11,6 +11,13 @@ estado en una sola ventana:
 
 Pensado para Google Drive y Proton Drive, pero debería servir cualquier remoto de rclone que admita montaje o bisync.
 
+![Iconos de estado en Dolphin](docs/img/dolphin-iconos.png)
+
+<p>
+  <img src="docs/img/dolphin-menu.png" alt="Menú de clic derecho" width="58%">
+  <img src="docs/img/panel.png" alt="Panel" width="31%">
+</p>
+
 ## Características
 
 - Icono de bandeja con el estado (al día / sincronizando / pausado / error) y un panel por nube.

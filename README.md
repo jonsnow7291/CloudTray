@@ -10,6 +10,13 @@ their state in one window:
 
 Written for Google Drive and Proton Drive, but any rclone remote that supports mounting or bisync should work.
 
+![Status badges in Dolphin](docs/img/dolphin-iconos.png)
+
+<p>
+  <img src="docs/img/dolphin-menu.png" alt="Context menu" width="58%">
+  <img src="docs/img/panel.png" alt="Panel" width="31%">
+</p>
+
 ## Features
 
 - Tray icon with status (synced / syncing / paused / error) and a panel per drive.
