@@ -155,7 +155,23 @@ class OfflineView(QWidget):
         if path and os.path.isfile(path):
             QDesktopServices.openUrl(QUrl.fromLocalFile(path))
 
+    def sync_children(self, item):
+        """Update an open folder (and the open ones inside it) with what is on disk now."""
+        if not item.isExpanded():
+            return
+        path = item.data(0, PATH)
+        if path and [e.name for e in entries(path)] != [item.child(i).text(0) for i in range(item.childCount())]:
+            opened = {item.child(i).data(0, PATH) for i in range(item.childCount()) if item.child(i).isExpanded()}
+            self.fill(item)
+            for i in range(item.childCount()):
+                if item.child(i).data(0, PATH) in opened:
+                    item.child(i).setExpanded(True)
+        for i in range(item.childCount()):
+            self.sync_children(item.child(i))
+
     def refresh(self):
+        for i in range(self.tree.topLevelItemCount()):
+            self.sync_children(self.tree.topLevelItem(i))
         for item, panel in zip(self.roots, self.panels):
             item.setText(1, human_size(folder_size(panel.d.local)))
             item.setText(2, MARKS.get(panel.state, ""))
