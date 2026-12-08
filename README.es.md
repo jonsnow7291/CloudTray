@@ -150,6 +150,11 @@ contraseña no hay forma de recuperarlos.** En el panel, **Abrir copia** pide un
 (`cloudtray backup restore <nombre> --to <carpeta>`). En otro equipo, usa **Recuperar una copia cifrada…** en la pestaña
 **Copias**: eliges la carpeta en la nube y escribes la contraseña.
 
+## Sincronizar al guardar
+
+Casilla en cada sincronización, apagada por defecto: unos segundos después de cambiar algo en la carpeta local se lanza
+una pasada. Requiere la bandeja abierta; los cambios hechos en la nube siguen llegando con el temporizador.
+
 ## Quitar una nube
 
 Desde el panel: abre la pestaña de la nube y usa **Quitar esta nube…**. O desde una terminal:

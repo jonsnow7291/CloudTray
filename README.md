@@ -157,6 +157,11 @@ Tick **Encrypt before uploading** when creating a backup: contents and names are
 **Without the password they cannot be recovered.** In the panel, **Open copy** asks for a folder and recovers the files
 there (`cloudtray backup restore <name> --to <folder>`). On another computer, use **Recover an encrypted backup…**.
 
+## Sync on save
+
+A checkbox on every sync, off by default: a few seconds after something changes in the local folder a run starts. Needs
+the tray running; changes made in the cloud still arrive with the timer.
+
 ## Limitations
 
 - `rclone bisync` is still marked beta upstream. Keep backups of anything you cannot lose.

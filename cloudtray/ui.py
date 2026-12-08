@@ -18,7 +18,7 @@ from PyQt6.QtWidgets import (
 
 from .autosplit import AutoSplit
 from .backupview import BackupView
-from . import actions, activity, config, downloads, health, ipc, offline
+from . import actions, activity, config, downloads, health, instant, ipc, offline
 from .config import CACHE_DIR, RCLONE_CACHE, SYSTEMD_DIR
 from .i18n import t
 from .offlineview import OfflineView
@@ -527,6 +527,11 @@ class SyncPanel(RemoveMixin, QWidget):
         row.addWidget(self.combo)
         row.addStretch(1)
         root.addLayout(row)
+        on_save = QCheckBox(t("instant"))
+        on_save.setChecked(instant.enabled(d))
+        on_save.toggled.connect(lambda on: instant.set_enabled(d, on))
+        root.addWidget(on_save)
+        self.instant = instant.InstantSync(d, self)
 
         btns = QHBoxLayout()
         self.b_sync, self.b_pause = QPushButton(t("sync_now")), QPushButton(t("pause"))
