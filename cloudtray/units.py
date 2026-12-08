@@ -19,10 +19,20 @@ def _fusermount():
     return shutil.which("fusermount3") or shutil.which("fusermount") or "/usr/bin/fusermount3"
 
 
+def dir_cache_time(d):
+    """How long a mount remembers folder listings.
+
+    Drive, OneDrive and Dropbox report changes (--poll-interval), so listings can be kept for long: changed folders
+    are refreshed within seconds anyway. Other backends only notice changes when the listing expires.
+    """
+    reports_changes = any(name in d.web for name in ("drive.google", "onedrive", "dropbox"))
+    return "24h" if reports_changes else "5m"
+
+
 def mount_args(d):
     return ["mount", d.remote, d.local, "--vfs-cache-mode", "full", "--vfs-cache-max-size", f"{d.cache_bytes}B",  # without a unit rclone reads KiB
            
-            "--vfs-cache-max-age", "720h", "--vfs-cache-poll-interval", "5m", "--dir-cache-time", "5m",
+            "--vfs-cache-max-age", "720h", "--vfs-cache-poll-interval", "5m", "--dir-cache-time", dir_cache_time(d),
             "--poll-interval", "30s", "--rc", "--rc-addr", f"unix://{d.rc_socket}", "--rc-no-auth",
             "--log-level", "NOTICE", "--log-file", d.log, *d.rclone_flags]
 

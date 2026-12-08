@@ -25,8 +25,9 @@ from .offlineview import OfflineView
 from .trashview import TrashView
 from .util import (
     is_temporary,
+    log_events,
     vfs_dirs,
-    ago, clock, epoch, format_event, human_size, inn, last_run, parse_events, read_tail,
+    ago, clock, epoch, format_event, human_size, inn, last_run, read_tail,
     rclone_about, released_folders, sh, sd_show,
 )
 
@@ -723,7 +724,7 @@ class SyncPanel(RemoveMixin, QWidget):
             self.b_sync.setEnabled(not active)
 
             self.changes.clear()
-            events = [e for e in parse_events(read_tail(self.d.log)) if offline.MARKER not in e[3]]
+            events = [e for e in log_events(self.d.log) if offline.MARKER not in e[3]]
             for hhmm, kind, direction, name in events:
                 self.changes.addItem(f"{hhmm}   {format_event(kind, direction, name)}")
             if not events:

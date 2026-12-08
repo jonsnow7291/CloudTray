@@ -145,6 +145,21 @@ def add_temp_rules(path, web=""):
             f.write("".join(r + "\n" for r in rules + missing))
 
 
+_events_cache = {}
+
+
+def log_events(path):
+    """parse_events of the end of a log, read again only when the file has changed."""
+    try:
+        st = os.stat(path)
+    except OSError:
+        return []
+    stamp = (st.st_mtime_ns, st.st_size)
+    if _events_cache.get(path, (None, None))[0] != stamp:
+        _events_cache[path] = (stamp, parse_events(read_tail(path)))
+    return _events_cache[path][1]
+
+
 def vfs_dirs(cache, kind, name):
     """rclone's cache folders of a remote, `kind` being "vfs" or "vfsMeta".
 
