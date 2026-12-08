@@ -118,7 +118,7 @@ class EvictTest(unittest.TestCase):
         self.assertIn("copyto", [c[0] for c in calls])
 
     def test_copying_a_link_never_changes_permissions_and_sharing_asks_first(self):
-        d = config.Drive(name="G", remote="g:", mode="mount", local="/tmp/g")
+        d = config.Drive(name="G", remote="g:", mode="mount", local="/tmp/g", web="https://drive.google.com")
         calls, copied = [], []
 
         def fake(_d, *args):
@@ -134,10 +134,20 @@ class EvictTest(unittest.TestCase):
         self.assertEqual(copied, ["https://drive.google.com/open?id=xyz"])
 
     def test_view_on_web_opens_the_item_without_sharing_it(self):
-        d = config.Drive(name="G", remote="g:", mode="mount", local="/tmp/g")
+        d = config.Drive(name="G", remote="g:", mode="mount", local="/tmp/g", web="https://drive.google.com")
         found = mock.Mock(returncode=0, stdout=json.dumps([{"Name": "a.pdf", "ID": "xyz"}]), stderr="")
         with mock.patch.object(actions, "_rclone", return_value=found) as rclone, \
                 mock.patch.object(actions.subprocess, "Popen") as popen:
             actions.view_on_web(["/tmp/g/a.pdf"], [d])
         self.assertEqual(popen.call_args.args[0], ["xdg-open", "https://drive.google.com/open?id=xyz"])
         self.assertEqual([c.args[1] for c in rclone.call_args_list], ["lsjson"])
+
+    def test_frees_space_when_the_cache_folder_has_no_hash_suffix(self):
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(config, "RCLONE_CACHE", tmp):
+            for kind, text in (("vfs", "data"), ("vfsMeta", json.dumps({"Dirty": False}))):
+                os.makedirs(f"{tmp}/{kind}/od")
+                with open(f"{tmp}/{kind}/od/f", "w") as f:
+                    f.write(text)
+            d = config.Drive(name="O", remote="od:", mode="mount", local=f"{tmp}/mnt")
+            actions.evict(d, ["f"])
+            self.assertFalse(os.path.exists(f"{tmp}/vfs/od/f"))

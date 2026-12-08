@@ -56,7 +56,8 @@ def _offline_folders(mount, drives):
 def write_overlay_map(drives):
     """Tell the Dolphin overlay plugin which folders are rclone mounts."""
     mounts = [{"local": d.local, "remote": d.remote.rstrip(":"), "foreign": f"{STATE_DIR}/{d.id}.foreign.json",
-               "offline": _offline_folders(d, drives)}
+               "offline": _offline_folders(d, drives),
+               "google": "drive.google" in d.web}
               for d in drives if d.mode == "mount"]
     syncs = [{"local": d.local} for d in drives if d.mode == "sync"]
     os.makedirs(os.path.dirname(OVERLAY_FILE), exist_ok=True)

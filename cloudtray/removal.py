@@ -7,6 +7,7 @@ import subprocess
 from . import config
 from .config import CACHE_DIR, CONFIG_DIR, HOME, RCLONE_CACHE, STATE_DIR, SYSTEMD_DIR
 from .i18n import t
+from .util import vfs_dirs
 
 
 class RemovalError(Exception):
@@ -63,7 +64,7 @@ def remove(d, delete_local=False, delete_remote=False, say=print):
     name = d.base_remote.rstrip(":")
     # the cache and the login belong to the remote: keep them while another drive uses it
     shared = any(o.base_remote == d.base_remote for o in config.load())
-    for path in [] if shared else glob.glob(f"{RCLONE_CACHE}/vfs/{name}{{*") + glob.glob(f"{RCLONE_CACHE}/vfsMeta/{name}{{*"):
+    for path in [] if shared else vfs_dirs(RCLONE_CACHE, "vfs", name) + vfs_dirs(RCLONE_CACHE, "vfsMeta", name):
         shutil.rmtree(path, ignore_errors=True)
     for path in bisync_state_files(d):
         os.remove(path)

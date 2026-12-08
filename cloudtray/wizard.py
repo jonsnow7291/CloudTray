@@ -1,4 +1,5 @@
 """Setup wizard: connect a cloud with rclone and configure how CloudTray manages it."""
+import json
 import os
 import re
 import sys
@@ -15,7 +16,7 @@ from PyQt6.QtWidgets import (
 from . import config, units
 from .rcloneconfig import ConfigFlow, default_of
 from .i18n import language, t
-from .util import sh
+from .util import human_size, sh
 
 PROVIDERS = [
     dict(key="gdrive", label="Google Drive", rtype="drive", mode="mount", web="https://drive.google.com",
@@ -52,6 +53,30 @@ def log_error(message):
 def list_remotes():
     out = sh("rclone", "listremotes").stdout.split()
     return [r for r in out if r.endswith(":")]
+
+
+def remote_types():
+    """{"name": "backend type"} for every remote saved in rclone."""
+    found = {}
+    for line in sh("rclone", "listremotes", "--long").stdout.splitlines():
+        parts = line.split()
+        # the encrypting wrappers of backups are internal, not clouds to add
+        if len(parts) >= 2 and parts[0].endswith(":") and not parts[0].startswith("cloudtray-crypt-"):
+            found[parts[0][:-1]] = parts[1]
+    return found
+
+
+def remote_label(name, rtype, used_by="", usage=None):
+    """One line that tells remotes apart, e.g. "onedrive · OneDrive · 410 MB of 5.4 GB"."""
+    service = next((p["label"] for p in PROVIDERS if p["rtype"] == rtype), rtype)
+    parts = [name, service]
+    if usage is False:
+        parts.append(t("w_no_answer"))
+    elif usage:
+        parts.append(t("used_of", used=human_size(usage.get("used", 0)), total=human_size(usage.get("total", 0))))
+    if used_by:
+        parts.append(t("w_in_use", name=used_by))
+    return " · ".join(parts)
 
 
 def unique_remote_name(base, taken):
@@ -137,7 +162,7 @@ class AccountPage(QWizardPage):
         self.edits = {}
         if p["key"] == "existing":
             self.combo = QComboBox()
-            self.combo.addItems([r.rstrip(":") for r in list_remotes()])
+            self.fill_remotes()
             form.addRow(t("w_remote_pick"), self.combo)
             self.btn.setText(t("w_use"))
         else:
@@ -146,6 +171,14 @@ class AccountPage(QWizardPage):
                 help_label = QLabel(t(p["help"]))
                 help_label.setWordWrap(True)
                 form.addRow(help_label)
+            used = {d.base_remote for d in config.load()}
+            saved = [n for n, rtype in remote_types().items() if rtype == p["rtype"]]
+            if saved:  # connecting again would only create a duplicate
+                names = ", ".join(remote_label(n, p["rtype"], t("w_yes") if f"{n}:" in used else "") for n in saved)
+                warning = QLabel(t("w_already_saved", names=names))
+                warning.setWordWrap(True)
+                warning.setStyleSheet("color: #e67e22")
+                form.addRow(warning)
             for text_key, url in p["links"]:
                 link = QPushButton(t(text_key))
                 link.clicked.connect(lambda _=False, u=url: QDesktopServices.openUrl(QUrl(u)))
@@ -158,15 +191,40 @@ class AccountPage(QWizardPage):
                 form.addRow(t(label), edit)
         self.completeChanged.emit()
 
+    def fill_remotes(self):
+        """List saved remotes, unused ones first, and ask each one for its usage in the background."""
+        # offline copies share the login of their cloud: name the cloud itself
+        used = {d.base_remote: d.name for d in sorted(config.load(), key=lambda d: not d.remote.endswith("/"))}
+        saved = sorted(remote_types().items(), key=lambda item: f"{item[0]}:" in used)
+        for name, rtype in saved:
+            used_by = used.get(f"{name}:", "")
+            self.combo.addItem(remote_label(name, rtype, used_by), name)
+            process = QProcess(self.combo)
+
+            def done(code, _status, p=process, n=name, k=rtype, u=used_by):
+                try:
+                    usage = json.loads(bytes(p.readAllStandardOutput())) if code == 0 else False
+                except ValueError:
+                    usage = False
+                self.combo.setItemText(self.combo.findData(n), remote_label(n, k, u, usage))
+
+            process.finished.connect(done)
+            process.start("rclone", ["about", f"{name}:", "--json"])
+            QTimer.singleShot(30_000, process.kill)
+
     def isComplete(self):
         return self.connected
 
     def connect_clicked(self):
         wiz, p = self.wizard(), self.wizard().provider
         if p["key"] == "existing":
-            if not self.combo.currentText():
+            name = self.combo.currentData()
+            if not name:
                 return
-            wiz.remote = self.combo.currentText() + ":"
+            if any(d.remote == f"{name}:" for d in config.load()):
+                self.status.setText(t("w_taken", remote=name))
+                return
+            wiz.remote = f"{name}:"
             self.connected = True
             self.status.setText(t("w_connected", remote=wiz.remote))
             self.completeChanged.emit()

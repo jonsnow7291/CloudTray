@@ -12,7 +12,7 @@ import json
 from . import activity, config, downloads, folders, ipc, offline, removal
 from .config import Drive
 from .i18n import t
-from .util import human_size
+from .util import human_size, vfs_dirs
 
 
 def drive_for(path, drives):
@@ -75,7 +75,7 @@ def evict(d, rel):
     freed = kept = 0
     in_use = _open_files()
     name = d.remote.rstrip(":")
-    for meta_root in glob.glob(f"{config.RCLONE_CACHE}/vfsMeta/{glob.escape(name)}{{*"):
+    for meta_root in vfs_dirs(config.RCLONE_CACHE, "vfsMeta", name):
         data_root = f"{config.RCLONE_CACHE}/vfs/{os.path.basename(meta_root)}"
         top = os.path.join(meta_root, *rel)
         if os.path.isfile(top):
@@ -360,6 +360,8 @@ def copy_to_clipboard(text):
 
 def _web_link(d, rel):
     """Address of an item on the Drive website. Does not change who can open it."""
+    if "drive.google" not in d.web:
+        return ""
     result = _rclone(d, "lsjson", d.remote + "/".join(rel[:-1]))
     try:
         ident = next(e["ID"] for e in json.loads(result.stdout) if e["Name"] == rel[-1])

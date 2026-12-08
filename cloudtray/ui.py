@@ -24,6 +24,7 @@ from .i18n import t
 from .offlineview import OfflineView
 from .util import (
     is_temporary,
+    vfs_dirs,
     ago, clock, epoch, format_event, human_size, inn, last_run, parse_events, read_tail,
     rclone_about, released_folders, sh, sd_show,
 )
@@ -359,7 +360,7 @@ class MountPanel(RemoveMixin, QWidget):
             return
         self.cache_busy = True
         name = self.d.remote.rstrip(":")
-        bases = glob.glob(f"{RCLONE_CACHE}/vfsMeta/{name}{{*")
+        bases = vfs_dirs(RCLONE_CACHE, "vfsMeta", name)
 
         def work():
             total, items = 0, []

@@ -70,3 +70,20 @@ class OfflineTests(unittest.TestCase):
             with self.assertRaises(offline.removal.RemovalError):
                 offline.release(copy, mock.Mock())
         remove.assert_not_called()
+    def test_onedrive_syncs_skip_the_personal_vault(self):
+        from cloudtray import util
+        with tempfile.TemporaryDirectory() as tmp:
+            util.add_temp_rules(f"{tmp}/one", "https://onedrive.live.com")
+            util.add_temp_rules(f"{tmp}/other", "https://drive.proton.me")
+            with open(f"{tmp}/one") as one, open(f"{tmp}/other") as other:
+                self.assertIn("- /Almacén personal/**", one.read())
+                self.assertNotIn("Vault", other.read())
+
+    def test_two_clouds_cannot_share_a_folder(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = f"{tmp}/config.toml"
+            entry = dict(name="A", remote="a:", mode="sync", local=f"{tmp}/folder")
+            config.append_drive(entry, path)
+            with self.assertRaises(ValueError):
+                config.append_drive(dict(entry, name="B", remote="b:"), path)
+

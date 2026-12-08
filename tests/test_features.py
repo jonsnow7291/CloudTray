@@ -73,3 +73,33 @@ class IntegrationTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class RemoteLabelTests(unittest.TestCase):
+    def test_label_tells_remotes_apart(self):
+        label = wizard.remote_label("onedrive", "onedrive", "OneDrive", {"used": 5_000_000, "total": 5_000_000_000})
+        for part in ("onedrive", "OneDrive", "5"):
+            self.assertIn(part, label)
+        self.assertNotEqual(wizard.remote_label("a", "drive", usage=False), wizard.remote_label("a", "drive"))
+
+
+class UsableDriveTests(unittest.TestCase):
+    def test_internal_drives_are_hidden_only_when_a_personal_one_exists(self):
+        from cloudtray.rcloneconfig import auto_answer, usable_drives
+        good = {"Value": "0123456789ABCDEF", "Help": "OneDrive (personal)"}
+        junk = {"Value": "b!abc", "Help": "ODCMetadataArchive (personal)"}
+        self.assertEqual(usable_drives([junk, good]), [good])
+        self.assertEqual(auto_answer({"Option": {"Name": "config_driveid", "Examples": [junk, good]}}), good["Value"])
+        self.assertEqual(usable_drives([good, {"Value": "b!w", "Help": "Docs (business)"}]),
+                         [good, {"Value": "b!w", "Help": "Docs (business)"}])
+        work = [{"Value": "b!one", "Help": "Documents (business)"}, {"Value": "b!two", "Help": "Site (business)"}]
+        self.assertEqual(usable_drives(work), work)
+
+
+class AbandonedLoginTests(unittest.TestCase):
+    def test_only_wizard_logins_are_recognised(self):
+        from cloudtray.rcloneconfig import is_login_attempt
+        self.assertTrue(is_login_attempt(["/usr/bin/rclone", "config", "create", "od", "onedrive", "--non-interactive"]))
+        for other in (["rclone", "mount", "g:", "/m"], ["rclone", "config", "create", "a", "drive"],
+                      ["vim", "config", "create", "x", "--non-interactive"]):
+            self.assertFalse(is_login_attempt(other), other)

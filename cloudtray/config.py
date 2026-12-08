@@ -145,7 +145,10 @@ def append_drive(entry, path=CONFIG_FILE):
     new_id = slug(entry["remote"])
     if new_id in existing:
         raise ValueError(f"a drive for {entry['remote']} is already configured")
-    Drive(**entry)  # validates the fields
+    new = Drive(**entry)  # validates the fields
+    for other in load(path):
+        if os.path.realpath(other.local) == os.path.realpath(new.local):
+            raise ValueError(f"{entry['local']} is already used by {other.name}: choose another folder")
     os.makedirs(os.path.dirname(path), exist_ok=True)
     block = "\n[[drive]]\n" + "".join(f"{k} = {_toml_value(v)}\n" for k, v in entry.items())
     with open(path, "a") as f:

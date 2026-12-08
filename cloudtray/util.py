@@ -1,4 +1,6 @@
 """Helpers: subprocess, systemd, formatting, rclone log parsing."""
+import glob
+import os
 import json
 import re
 import subprocess
@@ -118,6 +120,10 @@ def filter_rule(folder):
 TEMP_RULES = ("- .~lock.*", "- ~$*", "- *.tmp", "- *.part", "- .Trash-*/**")
 
 
+# Microsoft protects the Personal Vault: listing it fails and aborts the whole sync (its name follows the account language)
+ONEDRIVE_RULES = ("- /Personal Vault/**", "- /Almacén personal/**")
+
+
 def is_temporary(path):
     parts = path.split("/")
     name = parts[-1]
@@ -125,17 +131,28 @@ def is_temporary(path):
             or name.endswith((".tmp", ".part", ".trashinfo")))
 
 
-def add_temp_rules(path):
+def add_temp_rules(path, web=""):
     """Add the exclusions to a filters file. Only call it right before a --resync, which the change requires."""
     try:
         with open(path) as f:
             rules = f.read().splitlines()
     except OSError:
         rules = []
-    missing = [r for r in TEMP_RULES if r not in rules]
+    wanted = TEMP_RULES + (ONEDRIVE_RULES if "onedrive" in web else ())
+    missing = [r for r in wanted if r not in rules]
     if missing:
         with open(path, "w") as f:
             f.write("".join(r + "\n" for r in rules + missing))
+
+
+def vfs_dirs(cache, kind, name):
+    """rclone's cache folders of a remote, `kind` being "vfs" or "vfsMeta".
+
+    They are called "name", or "name{hash}" when the mount overrides options of the remote.
+    """
+    base = f"{cache}/{kind}/{glob.escape(name)}"
+    exact = f"{cache}/{kind}/{name}"
+    return sorted(glob.glob(base + "{*")) + ([exact] if os.path.isdir(exact) else [])
 
 
 def released_folders(path):

@@ -192,7 +192,7 @@ private:
         const qint64 now = QDateTime::currentSecsSinceEpoch();
         if (m.metaDir.isEmpty() || now - m.resolvedAt > 10) {
             const QDir root(rcloneCacheRoot() + QStringLiteral("/vfsMeta"));
-            const QStringList hits = root.entryList({m.remote + QStringLiteral("{*")}, QDir::Dirs | QDir::NoDotAndDotDot);
+            const QStringList hits = root.entryList({m.remote + QStringLiteral("{*"), m.remote}, QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name | QDir::Reversed);
             m.metaDir = hits.isEmpty() ? QString() : root.filePath(hits.first());
             m.resolvedAt = now;
         }

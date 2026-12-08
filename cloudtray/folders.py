@@ -21,7 +21,7 @@ def _systemctl(*args):
 
 
 def _resync(d):
-    add_temp_rules(d.filters)
+    add_temp_rules(d.filters, d.web)
     cmd = [_rclone(), "bisync", d.remote, d.local, "--resync", *sync_args(d), "-v", "--log-file", d.log]
     if subprocess.run(cmd, capture_output=True).returncode != 0:
         raise FolderError(f"bisync --resync failed, see {d.log}")

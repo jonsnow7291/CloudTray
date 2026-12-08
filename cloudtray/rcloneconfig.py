@@ -5,7 +5,9 @@ type or which drive to use. In non-interactive mode rclone prints each question 
 answered with `--continue --state ... --result ...`.
 """
 import json
+import os
 import shutil
+import signal
 
 from PyQt6.QtCore import QObject, QProcess, pyqtSignal
 
@@ -24,6 +26,23 @@ def default_of(option):
     return None if value in (None, "") else str(value)
 
 
+def usable_drives(examples):
+    """Drop the internal drives that personal OneDrive accounts list next to the real one: they do not work.
+
+    They are marked "(personal)" like the real one but their ID starts with "b!". Work and school drives also use
+    "b!" IDs, so those are kept and the user is asked.
+    """
+    def personal(e):
+        return "(personal)" in str(e.get("Help", "")).lower()
+
+    def internal(e):
+        return personal(e) and str(e.get("Value", "")).startswith("b!")
+
+    if not any(personal(e) and not internal(e) for e in examples):
+        return examples
+    return [e for e in examples if not internal(e)]
+
+
 def auto_answer(question):
     """Return the answer for a question, or None when the user has to decide."""
     option = question.get("Option") or {}
@@ -35,9 +54,29 @@ def auto_answer(question):
     if name == "config_driveid":
         # Picking the first drive blindly can select a school/company drive that does not work, so only
         # decide automatically when there is nothing to choose from.
-        examples = option.get("Examples") or []
+        examples = usable_drives(option.get("Examples") or [])
         return str(examples[0]["Value"]) if len(examples) == 1 else None
     return None
+
+
+def is_login_attempt(argv):
+    """An rclone process started by this wizard: they wait for the browser and hold its fixed local port."""
+    return (len(argv) > 3 and os.path.basename(argv[0]) == "rclone" and argv[1:3] == ["config", "create"]
+            and "--non-interactive" in argv)
+
+
+def stop_abandoned_logins(proc="/proc"):
+    """Stop login attempts left running (window closed or tray restarted), which would block the next one."""
+    for entry in os.listdir(proc):
+        if not entry.isdigit():
+            continue
+        try:
+            with open(f"{proc}/{entry}/cmdline", "rb") as f:
+                argv = f.read().decode("utf-8", "replace").split("\0")
+            if is_login_attempt(argv):
+                os.kill(int(entry), signal.SIGTERM)
+        except OSError:
+            pass
 
 
 class ConfigFlow(QObject):
@@ -51,6 +90,7 @@ class ConfigFlow(QObject):
         self.finished_flag = False
 
     def start(self):
+        stop_abandoned_logins()
         self._run(["config", "create", self.name, self.rtype, *self.args, "--non-interactive"])
 
     def cancel(self):
@@ -86,7 +126,10 @@ class ConfigFlow(QObject):
             return
         answer = auto_answer(question)
         if answer is None:
-            answer = self.ask(question.get("Option") or {})
+            option = question.get("Option") or {}
+            if option.get("Name") == "config_driveid":
+                option = dict(option, Examples=usable_drives(option.get("Examples") or []))
+            answer = self.ask(option)
         if answer is None:
             self._finish(False, "cancelled")
             return

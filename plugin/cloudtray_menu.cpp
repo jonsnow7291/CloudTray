@@ -123,7 +123,8 @@ public:
                 es ? QStringLiteral("Abrir copia sin conexión") : QStringLiteral("Open offline copy"));
         }
         target = menu;
-        if (!root.isEmpty() && paths.first() != root) {
+        // links are built for Google Drive only
+        if (!root.isEmpty() && paths.first() != root && isGoogle(root, state.value(QStringLiteral("mounts")).toArray())) {
             add(QStringLiteral("web"), QStringLiteral("internet-web-browser"),
                 es ? QStringLiteral("Ver en la web") : QStringLiteral("View on the web"));
             target = menu->addMenu(QIcon::fromTheme(QStringLiteral("document-share")),
@@ -139,6 +140,16 @@ public:
     }
 
 private:
+    static bool isGoogle(const QString &root, const QJsonArray &mounts)
+    {
+        for (const QJsonValue &v : mounts) {
+            if (QDir::cleanPath(v.toObject().value(QStringLiteral("local")).toString()) == root) {
+                return v.toObject().value(QStringLiteral("google")).toBool();
+            }
+        }
+        return false;
+    }
+
     // True if `path` has an always-local copy that really exists.
     static bool isKeptOffline(const QString &path, const QJsonArray &mounts)
     {
