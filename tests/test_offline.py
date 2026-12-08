@@ -50,6 +50,11 @@ class OfflineTests(unittest.TestCase):
             with open(f"{cloud}/doc.txt") as f:
                 self.assertEqual(f.read(), "edited content")
 
+    def test_syncs_share_one_lock_so_they_run_in_turn(self):
+        copy = config.Drive(**offline.entry_for(self.mount, ["A"]))
+        line = next(l for l in units.render_sync(copy, rclone="/usr/bin/rclone").splitlines() if l.startswith("ExecStart="))
+        self.assertRegex(line, r"^ExecStart=\S*flock %t/cloudtray-sync\.lock /usr/bin/rclone bisync ")
+
     def test_freeing_affects_the_copy_holding_the_item_or_inside_it(self):
         copy = config.Drive(**offline.entry_for(self.mount, ["A", "B"]))
         drives = [self.mount, copy]

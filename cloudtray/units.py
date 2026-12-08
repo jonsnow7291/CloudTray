@@ -60,7 +60,9 @@ WantedBy=default.target
 
 def render_sync(d, rclone=None):
     exe = shlex.join([rclone or _rclone(), "bisync", d.remote, d.local, *sync_args(d), "-v", "--log-file", d.log])
-    exe = _unit_text(exe)
+    # one sync at a time: the others wait for their turn (%t is the user runtime directory)
+    flock = shutil.which("flock") or "/usr/bin/flock"
+    exe = f"{flock} %t/cloudtray-sync.lock {_unit_text(exe)}"
     return f"""[Unit]
 Description=CloudTray: sync {d.name.replace("%", "%%")}
 After=network-online.target

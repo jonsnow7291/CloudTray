@@ -26,6 +26,7 @@ Written for Google Drive and Proton Drive, but any rclone remote that supports m
 - Warns when you need to **sign in again** (with a reconnect button) or when a drive has not worked for a while, and
   repeats the warning every 4 hours while it lasts.
 - Desktop notifications for failures, conflicts and aborted mass deletes.
+- Syncs **queue up**: one runs at a time, however many folders you have.
 - Everything runs as `systemd --user` units; closing the tray icon does not stop syncing.
 - English and Spanish (follows your locale).
 

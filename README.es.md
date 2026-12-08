@@ -26,6 +26,7 @@ Pensado para Google Drive y Proton Drive, pero debería servir cualquier remoto 
 - Avisa si hay que **volver a iniciar sesión** (con un botón para reconectar) o si una nube lleva tiempo sin funcionar,
   y lo repite cada 4 horas mientras siga así.
 - Notificaciones de escritorio para fallos, conflictos y borrados masivos detenidos.
+- Las sincronizaciones hacen **cola**: corre una a la vez, aunque tengas muchas carpetas.
 - Todo corre como unidades `systemd --user`: cerrar el icono no detiene la sincronización.
 - Inglés y español (según tu idioma del sistema).
 
