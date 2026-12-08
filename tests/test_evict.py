@@ -116,3 +116,19 @@ class EvictTest(unittest.TestCase):
             actions.convert(["/tmp/g/a.pptx"], [d], replace=True, assume_yes=True)
         self.assertNotIn("deletefile", [c[0] for c in calls])
         self.assertIn("copyto", [c[0] for c in calls])
+
+    def test_copying_a_link_never_changes_permissions_and_sharing_asks_first(self):
+        d = config.Drive(name="G", remote="g:", mode="mount", local="/tmp/g")
+        calls, copied = [], []
+
+        def fake(_d, *args):
+            calls.append(args[0])
+            return mock.Mock(returncode=0, stdout=json.dumps([{"Name": "a.pdf", "ID": "xyz"}]), stderr="")
+
+        with mock.patch.object(actions, "_rclone", fake), mock.patch.object(actions, "notify"), \
+                mock.patch.object(actions, "copy_to_clipboard", copied.append), \
+                mock.patch.object(actions, "confirm", return_value=False):
+            actions.link(["/tmp/g/a.pdf"], [d])
+            actions.link(["/tmp/g/a.pdf"], [d], public=True)
+        self.assertEqual(calls, ["lsjson"])
+        self.assertEqual(copied, ["https://drive.google.com/open?id=xyz"])

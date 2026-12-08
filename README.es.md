@@ -116,6 +116,9 @@ abrir. Con el plugin de Dolphin, **Convertir en copia editable** crea al lado un
 cambia y desde entonces son independientes. **Convertir y reemplazar** deja un solo archivo: el original va a la
 papelera de Drive, y no se conservan su enlace, permisos, comentarios ni historial.
 
+En Google Drive, el menú de Dolphin tiene un submenú **Enlaces** con **Copiar enlace (privado)** (no cambia permisos) y **Compartir con cualquiera
+que tenga el enlace**, que pide confirmación antes de hacerlo público.
+
 ## Quitar una nube
 
 Desde el panel: abre la pestaña de la nube y usa **Quitar esta nube…**. O desde una terminal:

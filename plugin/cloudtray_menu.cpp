@@ -67,14 +67,15 @@ public:
         const bool es = QLocale().language() == QLocale::Spanish;
         auto *menu = new QMenu(QStringLiteral("CloudTray"), parentWidget);
         menu->setIcon(QIcon::fromTheme(QStringLiteral("cloudtray")));
+        QMenu *target = menu; // where add() puts the next action
         auto add = [&](const QString &action, const QString &icon, const QString &text) {
-            QAction *a = menu->addAction(QIcon::fromTheme(icon), text);
+            QAction *a = target->addAction(QIcon::fromTheme(icon), text);
             connect(a, &QAction::triggered, this, [action, paths] {
                 QProcess::startDetached(QDir::homePath() + QStringLiteral("/.local/bin/cloudtray"),
                                         QStringList{QStringLiteral("action"), action} + paths);
             });
         };
-        if (allMount || allTopFolder) {
+        if (!anyForeign && (allMount || allTopFolder)) {
             add(QStringLiteral("free"), QStringLiteral("edit-clear-all"),
                 es ? QStringLiteral("Liberar espacio (dejar solo en la nube)") : QStringLiteral("Free up space (keep only in the cloud)"));
         }
@@ -86,9 +87,27 @@ public:
                     es ? QStringLiteral("Convertir y reemplazar…") : QStringLiteral("Convert and replace…"));
             }
         }
+        // someone else's document: the only thing offered is making your own copy
+        if (anyForeign) {
+            if (menu->isEmpty()) {
+                delete menu;
+                return {};
+            }
+            return {menu->menuAction()};
+        }
         if (allMount) {
             add(QStringLiteral("download"), QStringLiteral("download"),
                 es ? QStringLiteral("Descargar ahora (mantener en caché)") : QStringLiteral("Download now (keep in cache)"));
+        }
+        const QString root = paths.size() == 1 ? rootOf(paths.first(), state.value(QStringLiteral("mounts")).toArray()) : QString();
+        if (!root.isEmpty() && paths.first() != root) {
+            target = menu->addMenu(QIcon::fromTheme(QStringLiteral("document-share")),
+                                   es ? QStringLiteral("Enlaces") : QStringLiteral("Links"));
+            add(QStringLiteral("link"), QStringLiteral("edit-link"),
+                es ? QStringLiteral("Copiar enlace (privado)") : QStringLiteral("Copy link (private)"));
+            add(QStringLiteral("share"), QStringLiteral("document-share"),
+                es ? QStringLiteral("Compartir con cualquiera que tenga el enlace…") : QStringLiteral("Share with anyone who has the link…"));
+            target = menu;
         }
         add(QStringLiteral("show"), QStringLiteral("cloudtray"), es ? QStringLiteral("Abrir en CloudTray") : QStringLiteral("Open in CloudTray"));
         return {menu->menuAction()};

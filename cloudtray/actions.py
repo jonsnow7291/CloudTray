@@ -327,6 +327,54 @@ def _notify_error(d, result):
     notify(d.name, (result.stderr.strip().splitlines() or ["rclone error"])[-1], critical=True)
 
 
+def copy_to_clipboard(text):
+    for cmd in (["wl-copy", text], ["qdbus6", "org.kde.klipper", "/klipper", "setClipboardContents", text],
+                ["xclip", "-selection", "clipboard"]):
+        if shutil.which(cmd[0]):
+            stdin = text if cmd[0] == "xclip" else None
+            if subprocess.run(cmd, input=stdin, text=True, stdout=subprocess.DEVNULL).returncode == 0:
+                return True
+    return False
+
+
+def _web_link(d, rel):
+    """Address of an item on the Drive website. Does not change who can open it."""
+    result = _rclone(d, "lsjson", d.remote + "/".join(rel[:-1]))
+    try:
+        ident = next(e["ID"] for e in json.loads(result.stdout) if e["Name"] == rel[-1])
+    except (ValueError, KeyError, TypeError, StopIteration):
+        return ""
+    return f"https://drive.google.com/open?id={ident}"
+
+
+def link(paths, drives, public=False, assume_yes=False):
+    """Put the link of one file or folder on the clipboard.
+
+    With `public`, first lets anyone who has the link read it.
+    """
+    d, rel = drive_for(paths[0], drives)
+    if d is None or d.mode != "mount" or not rel:
+        notify("CloudTray", t("a_not_managed", path=paths[0]), critical=True)
+        return
+    if public:
+        if not assume_yes and not confirm(d.name, t("q_public", name=rel[-1])):
+            return
+        result = _rclone(d, "link", d.remote + "/".join(rel))
+        url = result.stdout.strip() if result.returncode == 0 else ""
+        if not url:
+            _notify_error(d, result)
+            return
+    else:
+        url = _web_link(d, rel)
+        if not url:
+            notify(d.name, t("a_no_link", name=rel[-1]), critical=True)
+            return
+    if copy_to_clipboard(url):
+        notify(d.name, t("a_link_public" if public else "a_link_private", name=rel[-1]))
+    else:
+        notify(d.name, url)
+
+
 def show(paths, drives):
     from . import ipc
     drive = None
@@ -350,6 +398,10 @@ def run(action, paths, assume_yes=False):
         convert(paths, drives)
     elif action == "replace":
         convert(paths, drives, replace=True, assume_yes=assume_yes)
+    elif action == "link":
+        link(paths, drives)
+    elif action == "share":
+        link(paths, drives, public=True, assume_yes=assume_yes)
     elif action == "show":
         show(paths, drives)
     else:
