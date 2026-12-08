@@ -151,6 +151,7 @@ class RemoveDialog(QDialog):
         return self.complete.isChecked()
 
 
+REOPEN = "CLOUDTRAY_REOPEN"  # set across a reload when the panel was open
 PEEK_BYTES = 256 * 1024  # same limit as the Dolphin plugin
 
 
@@ -993,6 +994,26 @@ class Window(QWidget):
                 self.places[copy.d.id] = lambda i=index, w=inner, n=n, v=view: (
                     self.tabs.setCurrentIndex(i), w.setCurrentIndex(1), v.show_copy(n))
 
+    def place(self):
+        """Which tab and view are open, as "tab:view", to come back to them after a reload."""
+        if not self.tabs:
+            return "0:0"
+        page = self.tabs.currentWidget()
+        view = page.stack.currentIndex() if isinstance(page, Switcher) else 0
+        return f"{self.tabs.currentIndex()}:{view}"
+
+    def go_to(self, place):
+        try:
+            tab, view = (int(n) for n in place.split(":"))
+        except ValueError:
+            return
+        if not self.tabs or not 0 <= tab < self.tabs.count():
+            return
+        self.tabs.setCurrentIndex(tab)
+        page = self.tabs.currentWidget()
+        if isinstance(page, Switcher) and 0 <= view < len(page.buttons):  # the view may be gone
+            page.setCurrentIndex(view)
+
     def focus_drive(self, ident):
         if self.tabs and ident in self.places:
             self.places[ident]()
@@ -1033,6 +1054,8 @@ def main():
     tray = QSystemTrayIcon(asset_icon("cloudtray-symbolic.svg"))
 
     def restart():
+        if win.isVisible():  # adding or removing a cloud must not make the panel vanish
+            os.environ[REOPEN] = win.place()
         listener.server.close()
         tray.hide()
         os.execv(sys.executable, [sys.executable, "-m", "cloudtray"])
@@ -1083,4 +1106,8 @@ def main():
         lambda reason: (win.hide() if win.isVisible() else show())
         if reason == QSystemTrayIcon.ActivationReason.Trigger else None)
     tray.show()
+    place = os.environ.pop(REOPEN, None)
+    if place:
+        show()
+        win.go_to(place)
     return app.exec()
