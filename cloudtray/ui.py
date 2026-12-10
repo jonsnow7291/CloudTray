@@ -238,7 +238,10 @@ class RemoveMixin:
 
 
 class TransferMonitor(QObject):
-    """Asks rclone every second which files are being transferred and raises notifications for slow ones."""
+    """Asks rclone which files are being transferred and raises notifications for slow ones.
+
+    Every second while something transfers, every IDLE_MS while nothing does."""
+    BUSY_MS, IDLE_MS = 1000, 3000
     updated = pyqtSignal(object)
     _fetched = pyqtSignal(object)
 
@@ -252,7 +255,7 @@ class TransferMonitor(QObject):
         self._fetched.connect(self._on_fetched)
         self.timer = QTimer(self)
         self.timer.timeout.connect(self.poll)
-        self.timer.start(1000)
+        self.timer.start(self.IDLE_MS)
 
     def poll(self):
         if self.busy:
@@ -262,6 +265,7 @@ class TransferMonitor(QObject):
 
     def _on_fetched(self, rows):
         self.busy = False
+        self.timer.setInterval(self.BUSY_MS if rows else self.IDLE_MS)
         was = self.uploads
         self.uploads = {r["name"]: r["size"] for r in rows if r["upload"]}
         for name, size in was.items():
