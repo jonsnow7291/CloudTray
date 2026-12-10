@@ -33,6 +33,13 @@ def record(drive, kind, name, size=0):
         f.write("\n".join(lines) + "\n")
 
 
+def clear(drive):
+    try:
+        os.remove(_path(drive))
+    except OSError:
+        pass
+
+
 def recent(drive, limit=10):
     """Newest first, one ready-to-show line per event."""
     out = []

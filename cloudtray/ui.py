@@ -287,6 +287,67 @@ def clear_layout(layout):
             item.widget().deleteLater()
 
 
+def with_button(content, button):
+    """`content` with a button under it, on the right."""
+    box = QWidget()
+    lay = QVBoxLayout(box)
+    lay.setContentsMargins(0, 0, 0, 0)
+    lay.addWidget(content)
+    row = QHBoxLayout()
+    row.addStretch(1)
+    row.addWidget(button)
+    lay.addLayout(row)
+    return box
+
+
+class Section(QWidget):
+    """A title that opens and closes what is under it. Closed unless it was left open last time."""
+    toggled = pyqtSignal()
+
+    def __init__(self, key, title, body):
+        super().__init__()
+        self.key, self.title, self.body = key, title, body
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(2)
+        self.head = QPushButton()
+        self.head.setFlat(True)
+        self.head.setCheckable(True)
+        self.head.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.head.setStyleSheet("QPushButton { text-align: left; font-weight: bold; border: none; padding: 2px 0; }")
+        lay.addWidget(self.head)
+        lay.addWidget(body)
+        self.head.toggled.connect(self.show_body)
+        self.head.setChecked(self.saved().get(key, False))
+        self.show_body(self.head.isChecked())
+
+    @staticmethod
+    def file():
+        return f"{config.STATE_DIR}/sections.json"
+
+    def saved(self):
+        try:
+            with open(self.file()) as f:
+                data = json.load(f)
+            return data if isinstance(data, dict) else {}
+        except (OSError, ValueError):
+            return {}
+
+    def show_body(self, on):
+        self.head.setText(f"{'▾' if on else '▸'}  {self.title}")
+        self.body.setVisible(on)
+        data = self.saved()
+        if data.get(self.key, False) != on:
+            data[self.key] = on
+            try:
+                os.makedirs(config.STATE_DIR, exist_ok=True)
+                with open(self.file(), "w") as f:
+                    json.dump(data, f)
+            except OSError:
+                pass
+        self.toggled.emit()
+
+
 # ---------------------------------------------------------------- mount drive
 class MountPanel(RemoveMixin, QWidget):
     cache_done = pyqtSignal(int, object)
@@ -325,29 +386,33 @@ class MountPanel(RemoveMixin, QWidget):
         grid.setColumnStretch(1, 1)
         root.addLayout(grid)
 
-        root.addWidget(QLabel(f"<b>{t('activity')}</b>"))
         self.history = QListWidget()
         self.history.setMinimumHeight(110)
-        root.addWidget(self.history)
-
-        root.addWidget(QLabel(f"<b>{t('cached_files')}</b>"))
+        b_history = QPushButton(t("clear_history"))
+        b_history.clicked.connect(self.clear_history)
+        self.sections = [Section("activity", t("activity"), with_button(self.history, b_history))]
         self.files = QListWidget()
         self.files.setMinimumHeight(130)
-        root.addWidget(self.files)
         hint = QLabel(t("cache_hint"))
         hint.setWordWrap(True)
         hint.setStyleSheet("color: palette(mid)")
-        root.addWidget(hint)
+        self.b_clear_files = QPushButton(t("free_space"))
+        self.b_clear_files.clicked.connect(self.clear_cache)
+        files = with_button(self.files, self.b_clear_files)
+        files.layout().insertWidget(1, hint)
+        self.sections.append(Section("cached_files", t("cached_files"), files))
+        for section in self.sections:
+            section.toggled.connect(self.changed.emit)
+            root.addWidget(section)
+        root.addStretch(1)  # spare height goes below the information, not between its rows
 
         btns = QHBoxLayout()
-        self.b_clear = QPushButton(t("free_space"))
         self.b_restart = QPushButton(t("restart_mount"))
         b_open, b_web = QPushButton(t("open_folder")), QPushButton(t("on_web"))
         b_open.clicked.connect(self.open_folder)
-        self.b_clear.clicked.connect(self.clear_cache)
         self.b_restart.clicked.connect(self.restart_mount)
         b_web.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(d.web)))
-        for b in (b_open, self.b_clear, self.b_restart, b_web):
+        for b in (b_open, self.b_restart, b_web):
             btns.addWidget(b)
         root.addLayout(btns)
         root.addLayout(self.remove_row())
@@ -397,11 +462,15 @@ class MountPanel(RemoveMixin, QWidget):
             self.status.setText(text)
             self.show_history()
             self.bar.setVisible(self.busy)
-            self.b_clear.setEnabled(not self.busy)
+            self.b_clear_files.setEnabled(not self.busy)
             self.b_restart.setEnabled(not self.busy)
             self.changed.emit()
         except Exception as e:
             print("refresh error:", e, file=sys.stderr, flush=True)
+
+    def clear_history(self):
+        activity.clear(self.d)
+        self.show_history()
 
     def show_history(self):
         lines = activity.recent(self.d) or [t("no_activity")]
@@ -569,12 +638,12 @@ class SyncPanel(RemoveMixin, QWidget):
         root.addWidget(self.op_label)
 
         self.compact = False
-        self.changes_title = QLabel(f"<b>{t('recent_changes')}</b>")
-        root.addWidget(self.changes_title)
         self.changes = QListWidget()
         self.changes.setMinimumHeight(90)
         self.changes.setMaximumHeight(120)
-        root.addWidget(self.changes)
+        self.changes_section = Section("recent_changes", t("recent_changes"), self.changes)
+        self.changes_section.toggled.connect(self.changed.emit)
+        root.addWidget(self.changes_section)
 
         row = QHBoxLayout()
         row.addWidget(QLabel(t("sync_every")))
@@ -625,7 +694,7 @@ class SyncPanel(RemoveMixin, QWidget):
     def set_compact(self):
         """Used under the offline tree, which already shows the contents."""
         self.compact = True
-        for widget in (self.folder_title, self.folder_list, self.op_label, self.changes_title, self.changes,
+        for widget in (self.folder_title, self.folder_list, self.op_label, self.changes_section,
                        *self.account_row):
             widget.hide()
 
@@ -1010,6 +1079,8 @@ class Window(QWidget):
                 panel = (MountPanel if d.mode == "mount" else SyncPanel)(d, tray)
                 panel.problem = None
                 panel.changed.connect(self.update_tray)
+                for section in panel.findChildren(Section):  # the window follows what is opened or closed
+                    section.toggled.connect(lambda: QTimer.singleShot(0, self.fit_screen))
                 self.panels.append(panel)
                 banner = ProblemBanner(panel)
                 panel.layout().insertWidget(1, banner)
