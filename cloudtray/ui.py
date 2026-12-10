@@ -22,7 +22,7 @@ from PyQt6.QtWidgets import (
 from .autosplit import AutoSplit
 from .backupview import BackupView
 from . import errors, pause, welcome
-from . import actions, activity, config, downloads, health, instant, ipc, offline
+from . import actions, activity, config, downloads, health, instant, ipc, offline, shortcuts
 from .config import CACHE_DIR, RCLONE_CACHE, SYSTEMD_DIR
 from .i18n import t
 from .drivesettings import DriveSettingsDialog
@@ -298,7 +298,7 @@ class MountPanel(RemoveMixin, QWidget):
         super().__init__()
         self.d, self.tray = d, tray
         self.state, self.ts = "ok", None
-        self.busy = self.cache_busy = False
+        self.busy = self.cache_busy = self.forgetting = False
 
         root = QVBoxLayout(self)
         self.status = status_label()
@@ -358,7 +358,7 @@ class MountPanel(RemoveMixin, QWidget):
         self.monitor = TransferMonitor(d, self)
         self.monitor.updated.connect(self.on_transfers)
         for period, fn in ((5000, self.tick), (60_000, self.scan_cache), (300_000, self.scan_account),
-                           (600_000, self.scan_owners)):
+                           (300_000, self.forget_shortcuts), (600_000, self.scan_owners)):
             timer = QTimer(self)
             timer.timeout.connect(fn)
             timer.start(period)
@@ -366,6 +366,17 @@ class MountPanel(RemoveMixin, QWidget):
         self.scan_cache()
         self.scan_account()
         self.scan_owners()
+
+    def forget_shortcuts(self):
+        if "drive.google" in self.d.web and not self.forgetting:
+            self.forgetting = True
+
+            def work():
+                try:
+                    shortcuts.forget(self.d)
+                finally:
+                    self.forgetting = False
+            threading.Thread(target=work, daemon=True).start()
 
     def scan_owners(self):
         if "drive.google" in self.d.web:
