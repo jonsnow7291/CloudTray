@@ -15,7 +15,7 @@ optdepends=('dolphin: context menu and status badges'
             'util-linux: one sync at a time (flock)')
 install=cloudtray.install
 source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")
-sha256sums=('SKIP')
+sha256sums=('93b6a96199dc9a26025a150df0506d53140c291d12685145ab59973f81560707')
 
 build() {
   cd "CloudTray-$pkgver"
