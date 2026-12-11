@@ -6,10 +6,11 @@ import json
 import os
 from pathlib import Path
 
-from PyQt6.QtCore import pyqtSignal, QRect, QSize, Qt
-from PyQt6.QtGui import QColor, QFont, QIcon, QPainter, QPixmap
+from PyQt6.QtCore import pyqtSignal, QByteArray, QEasingCurve, QEvent, QObject, QRect, QRectF, QSize, Qt, QVariantAnimation
+from PyQt6.QtGui import QColor, QFont, QIcon, QPainter, QPalette, QPixmap
+from PyQt6.QtSvg import QSvgRenderer
 from PyQt6.QtWidgets import (
-    QAbstractScrollArea, QFrame, QHBoxLayout, QLabel, QProgressBar, QScrollArea, QToolButton, QVBoxLayout,
+    QAbstractScrollArea, QApplication, QFrame, QHBoxLayout, QLabel, QProgressBar, QScrollArea, QToolButton, QVBoxLayout,
     QWidget,
 )
 
@@ -44,27 +45,144 @@ def badge(name, size=30):
     return pm
 
 
-BUTTONS = {
-    "primary": ("QPushButton { background: palette(highlight); color: palette(highlighted-text); border: none; "
-                "border-radius: 8px; padding: 8px 16px; font-weight: 600; } "
-                "QPushButton:disabled { background: palette(mid); }"),
-    "secondary": ("QPushButton { background: palette(base); color: palette(window-text); border: 1px solid palette(mid); "
-                  "border-radius: 8px; padding: 8px 14px; } QPushButton:hover { background: palette(midlight); } "
-                  "QPushButton:disabled { color: palette(mid); }"),
-    "link": ("QPushButton { background: transparent; color: palette(placeholder-text); border: none; padding: 4px 6px; } "
-             "QPushButton:hover { color: palette(window-text); } QPushButton:disabled { color: palette(mid); }"),
-}
+# ---------------------------------------------------------------- how things react to the user
+ANIMATIONS = os.environ.get("CLOUDTRAY_NO_ANIMATION") != "1"  # CLOUDTRAY_NO_ANIMATION=1 turns the motion off
+FAST, SLOW = 130, 190  # milliseconds: color changes, opening and closing
+NO_LIMIT = 16777215  # Qt's "no maximum size"
+KEYBOARD = (Qt.FocusReason.TabFocusReason, Qt.FocusReason.BacktabFocusReason, Qt.FocusReason.ShortcutFocusReason)
+
+
+def role(name):
+    return QApplication.palette().color(getattr(QPalette.ColorRole, name))
+
+
+def mix(a, b, amount):
+    """`a` moved towards `b` by `amount` (0 to 1)."""
+    amount = max(0.0, min(1.0, amount))
+    return QColor(*(round(x + (y - x) * amount) for x, y in ((a.red(), b.red()), (a.green(), b.green()),
+                                                              (a.blue(), b.blue()), (a.alpha(), b.alpha()))))
+
+
+def css(color):
+    return f"rgba({color.red()}, {color.green()}, {color.blue()}, {color.alpha() / 255:.3f})"
+
+
+def faded(color, alpha):
+    c = QColor(color)
+    c.setAlphaF(alpha)
+    return c
+
+
+def along(level, *stops):
+    """The value between the stops that `level` (0, 1, 2...) is at."""
+    level = max(0.0, min(float(len(stops) - 1), level))
+    i = min(int(level), len(stops) - 2)
+    return mix(stops[i], stops[i + 1], level - i)
+
+
+class Fx(QObject):
+    """Moves a widget between its resting, hovered and pressed looks without a jump.
+
+    `look(level, ring, enabled)` returns the style sheet for a point between the looks (0 resting, 1 hovered,
+    2 pressed); `ring` is True while the widget has the keyboard focus."""
+
+    def __init__(self, widget, look):
+        super().__init__(widget)
+        self.widget, self.look = widget, look
+        self.level, self.hovered, self.pressed, self.ring = 0.0, False, False, False
+        self.anim = QVariantAnimation(self)
+        self.anim.setDuration(FAST)
+        self.anim.setEasingCurve(QEasingCurve.Type.OutCubic)
+        self.anim.valueChanged.connect(self.paint)
+        widget.installEventFilter(self)
+        self.paint(0.0)
+
+    def eventFilter(self, obj, event):
+        kind = event.type()
+        if kind == QEvent.Type.Enter:
+            self.hovered = True
+        elif kind == QEvent.Type.Leave:
+            self.hovered = self.pressed = False
+        elif kind == QEvent.Type.MouseButtonPress and event.button() == Qt.MouseButton.LeftButton:
+            self.pressed = True
+        elif kind == QEvent.Type.MouseButtonRelease:
+            self.pressed = False
+        elif kind == QEvent.Type.FocusIn:
+            self.ring = event.reason() in KEYBOARD
+        elif kind == QEvent.Type.FocusOut:
+            self.ring = False
+        elif kind != QEvent.Type.EnabledChange:
+            return False
+        self.retarget()
+        return False
+
+    def retarget(self):
+        goal = 2.0 if self.pressed else 1.0 if self.hovered else 0.0
+        if not ANIMATIONS:
+            self.paint(goal)
+            return
+        self.anim.stop()
+        self.anim.setStartValue(self.level)
+        self.anim.setEndValue(goal)
+        self.anim.start()
+
+    def paint(self, level):
+        self.level = float(level)
+        self.widget.setStyleSheet(self.look(self.level, self.ring, self.widget.isEnabled()))
+
+
+def look_button(kind):
+    def look(level, ring, enabled):
+        accent, text_on_accent = role("Highlight"), role("HighlightedText")
+        width = 2 if ring else 1  # the border keeps its room, so nothing moves when it appears
+        pad = f"{8 - (width - 1)}px {16 - (width - 1)}px"
+        edge = css(accent) if ring else None
+        if kind == "primary":
+            bg = along(level, accent, mix(accent, QColor("white"), 0.14), mix(accent, QColor("black"), 0.16))
+            if not enabled:
+                bg = role("Mid")
+            return (f"QPushButton {{ background: {css(bg)}; color: {css(text_on_accent)}; "
+                    f"border: {width}px solid {edge or css(bg)}; border-radius: 8px; padding: {pad}; font-weight: 600; }}")
+        if kind == "secondary":
+            base, line = role("Base"), role("Mid")
+            bg = along(level, base, mix(base, accent, 0.09), mix(base, accent, 0.2))
+            border = along(level, line, mix(line, accent, 0.6), accent)
+            color = role("WindowText") if enabled else role("Mid")
+            return (f"QPushButton {{ background: {css(bg)}; color: {css(color)}; border: {width}px solid "
+                    f"{edge or css(border)}; border-radius: 8px; padding: {pad}; }}")
+        tone = QColor(theme.danger()) if kind == "danger" else accent
+        rest = tone if kind == "danger" else role("PlaceholderText")
+        color = along(level, rest, tone if kind == "danger" else role("WindowText"))
+        bg = along(level, faded(tone, 0.0), faded(tone, 0.10), faded(tone, 0.20))
+        if not enabled:
+            color, bg = role("Mid"), faded(tone, 0.0)
+        return (f"QPushButton {{ background: {css(bg)}; color: {css(color)}; border: {width}px solid "
+                f"{edge or 'transparent'}; border-radius: 7px; padding: {5 - (width - 1)}px {8 - (width - 1)}px; }}")
+    return look
 
 
 def styled(button, kind="secondary"):
-    """Give a button one of the looks above (or "danger": a link in red)."""
-    if kind == "danger":
-        button.setStyleSheet(f"QPushButton {{ background: transparent; color: {theme.danger()}; border: none; "
-                             "padding: 4px 6px; } QPushButton:hover { text-decoration: underline; }")
-    else:
-        button.setStyleSheet(BUTTONS[kind])
+    """Give a button one of the looks (primary, secondary, link, danger) that answers to the pointer and the keyboard."""
+    Fx(button, look_button(kind))
     button.setCursor(Qt.CursorShape.PointingHandCursor)
     return button
+
+
+def look_card(level, ring, enabled):
+    base = role("Base")
+    return (f"QFrame#card {{ background: {css(mix(base, role('Highlight'), 0.035 * level))}; "
+            f"border: 1px solid {css(mix(role('Mid'), role('Highlight'), 0.5 * level))}; border-radius: 12px; }}")
+
+
+def look_row(level, ring, enabled):
+    return (f"QWidget#row {{ border-top: 1px solid palette(midlight); "
+            f"background: {css(faded(role('Highlight'), 0.08 * min(level, 1.0)))}; }}")
+
+
+def look_head(level, ring, enabled):
+    tone = role("Highlight")
+    return (f"QToolButton {{ border: none; font-weight: 600; padding: 6px; border-radius: 8px; "
+            f"background: {css(along(level, faded(tone, 0.0), faded(tone, 0.10), faded(tone, 0.18)))}; }}")
 
 
 def dim(text):
@@ -98,25 +216,45 @@ def clear_layout(layout):
 class Card(QFrame):
     """A rounded box on the base color of the theme."""
 
-    def __init__(self):
+    def __init__(self, hover=False):
         super().__init__()
         self.setObjectName("card")
-        self.setStyleSheet("QFrame#card { background: palette(base); border: 1px solid palette(mid); "
-                           "border-radius: 12px; }")
+        if hover:  # its border warms up under the pointer
+            Fx(self, look_card)
+        else:
+            self.setStyleSheet("QFrame#card { background: palette(base); border: 1px solid palette(mid); "
+                               "border-radius: 12px; }")
 
 
-class Pill(QLabel):
+STATE_ICONS = {"ok": "check", "error": "alert", "paused": "pause", "active": "sync"}
+
+
+class Pill(QFrame):
     """Status of a drive as a small rounded label: green when it works, the accent while busy, red on trouble."""
 
     def __init__(self):
-        super().__init__("")
-        self.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        super().__init__()
+        self.setObjectName("pill")
+        lay = QHBoxLayout(self)
+        lay.setContentsMargins(10, 3, 12, 3)
+        lay.setSpacing(5)
+        self.icon = QLabel()
+        self.icon.setFixedSize(14, 14)
+        self.label = QLabel()
+        lay.addWidget(self.icon)
+        lay.addWidget(self.label)
+        self.icon_name = ""
 
-    def show_state(self, text, kind):
+    def text(self):
+        return self.label.text()
+
+    def show_state(self, text, kind, icon=None):
         color = {"ok": theme.ok(), "error": theme.danger(), "paused": theme.muted()}.get(kind, theme.accent())
-        self.setText(text)
-        self.setStyleSheet(f"QLabel {{ background: {theme.rgba(color, 0.16)}; color: {color}; border-radius: 11px; "
-                           "padding: 3px 10px; font-weight: 600; }")
+        self.icon_name = icon or STATE_ICONS.get(kind, "sync")
+        self.icon.setPixmap(icon_pixmap(self.icon_name, 14, color))
+        self.label.setText(text)
+        self.label.setStyleSheet(f"color: {color}; font-weight: 600; background: transparent;")
+        self.setStyleSheet(f"QFrame#pill {{ background: {theme.rgba(color, 0.16)}; border-radius: 11px; }}")
 
 
 def status_label():
@@ -127,7 +265,11 @@ class StatTile(Card):
     """A figure with its label and, when it has a limit, a thin bar showing how much of it is used."""
 
     def __init__(self, label):
-        super().__init__()
+        super().__init__(hover=True)
+        self.fill = QVariantAnimation(self)
+        self.fill.setDuration(450)
+        self.fill.setEasingCurve(QEasingCurve.Type.OutCubic)
+        self.fill.valueChanged.connect(lambda v: self.bar.setValue(int(v)))
         lay = QVBoxLayout(self)
         lay.setContentsMargins(12, 10, 12, 12)
         lay.setSpacing(2)
@@ -147,18 +289,113 @@ class StatTile(Card):
 
     def set(self, text, fraction=None):
         self.value.setText(text)
+        was_hidden = not self.bar.isVisible()
         self.bar.setVisible(fraction is not None)
-        if fraction is not None:
-            self.bar.setValue(max(5, int(min(1.0, max(0.0, fraction)) * 1000)) if fraction > 0 else 0)
+        if fraction is None:
+            return
+        goal = max(5, int(min(1.0, max(0.0, fraction)) * 1000)) if fraction > 0 else 0
+        self.fill.stop()
+        if not ANIMATIONS or not self.isVisible():
+            self.bar.setValue(goal)
+            return
+        self.fill.setStartValue(0 if was_hidden else self.bar.value())  # it grows from empty the first time
+        self.fill.setEndValue(goal)
+        self.fill.start()
+
+
+# Icons of the services, one color, so they take the color of the theme. They are Simple Icons (CC0); the
+# trademarks belong to their owners and the icons only say which service a cloud is.
+CLOUD_ICONS = (("drive.google", "googledrive"), ("onedrive", "onedrive"), ("dropbox", "dropbox"), ("proton", "protondrive"))
+
+
+def cloud_icon_name(d):
+    web = (d.web or "").lower()
+    return next((name for needle, name in CLOUD_ICONS if needle in web), None)
+
+
+def _render(svg, size):
+    ratio = QApplication.primaryScreen().devicePixelRatio() if QApplication.primaryScreen() else 1.0
+    pm = QPixmap(int(size * ratio), int(size * ratio))
+    pm.fill(Qt.GlobalColor.transparent)
+    pm.setDevicePixelRatio(ratio)
+    painter = QPainter(pm)
+    QSvgRenderer(QByteArray(svg.encode())).render(painter, QRectF(0, 0, size, size))
+    painter.end()
+    return pm
+
+
+def _glyph(name, color, size):
+    """The icon of a service painted in one color, `size` pixels wide."""
+    return _render((ASSETS / "clouds" / f"{name}.svg").read_text().replace("<path", f'<path fill="{color}"'), size)
+
+
+def icon_pixmap(name, size=16, color=None):
+    """A small line icon (check, alert, arrow-up...) in `color`, by default the text color of the theme."""
+    color = color or QApplication.palette().color(QPalette.ColorRole.WindowText).name()
+    return _render((ASSETS / "icons" / f"{name}.svg").read_text().replace("currentColor", color), size)
+
+
+def icon(name, size=16, color=None):
+    return QIcon(icon_pixmap(name, size, color))
+
+
+def icon_label(name, size=14, color=None):
+    """A label that shows a line icon."""
+    lab = QLabel()
+    lab.setFixedSize(size, size)
+    lab.setPixmap(icon_pixmap(name, size, color))
+    return lab
+
+
+def drive_pixmap(d, size, tile=True):
+    """Logo of a cloud: its service icon in the accent color of the desktop on a soft tile (or alone, in the text
+    color, for small places such as tabs). Clouds of other services get a badge with their initial."""
+    name = cloud_icon_name(d)
+    if name is None:
+        return badge(d.name, size)
+    palette = QApplication.palette()
+    if not tile:
+        return _glyph(name, palette.color(QPalette.ColorRole.WindowText).name(), size)
+    accent = palette.color(QPalette.ColorRole.Highlight)
+    ratio = palette.color(QPalette.ColorRole.Window).lightness()  # a dark theme needs a stronger tile
+    pm = QPixmap(size, size)
+    pm.fill(Qt.GlobalColor.transparent)
+    painter = QPainter(pm)
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+    tint = QColor(accent)
+    tint.setAlpha(60 if ratio < 128 else 40)
+    painter.setBrush(tint)
+    painter.setPen(Qt.PenStyle.NoPen)
+    painter.drawRoundedRect(0, 0, size, size, size * 0.25, size * 0.25)
+    inner = int(size * 0.56)
+    painter.drawPixmap((size - inner) // 2, (size - inner) // 2, _glyph(name, accent.name(), inner))
+    painter.end()
+    return pm
+
+
+class DriveLogo(QLabel):
+    """The logo of a cloud, repainted when the desktop theme or accent color changes."""
+
+    def __init__(self, d, size=44):
+        super().__init__()
+        self.d, self.px = d, size
+        self.setFixedSize(size, size)
+        self._paint()
+
+    def _paint(self):
+        self.setPixmap(drive_pixmap(self.d, self.px))
+
+    def changeEvent(self, event):
+        if event.type() in (QEvent.Type.PaletteChange, QEvent.Type.ApplicationPaletteChange):
+            self._paint()
+        super().changeEvent(event)
 
 
 def title_row(d, status, subtitle=""):
     """Badge, name (with a line under it) and the status pill on the right."""
     row = QHBoxLayout()
     row.setSpacing(12)
-    logo = QLabel()
-    logo.setPixmap(badge(d.name, 44))
-    row.addWidget(logo)
+    row.addWidget(DriveLogo(d, 44))
     names = QVBoxLayout()
     names.setSpacing(0)
     names.addWidget(QLabel(f"<b style='font-size:15pt'>{d.name}</b>"))
@@ -197,23 +434,23 @@ class ElidedLabel(QLabel):
 class Row(QWidget):
     """One line of a list: an optional round icon, a title with a line under it, and a figure on the right."""
 
-    def __init__(self, title, sub="", right="", glyph="", tint=None):
+    def __init__(self, title, sub="", right="", icon="", tint=None):
         super().__init__()
         self.title = title
         self.setObjectName("row")
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
-        self.setStyleSheet("QWidget#row { border-top: 1px solid palette(midlight); }")
+        Fx(self, look_row)
         lay = QHBoxLayout(self)
         lay.setContentsMargins(12, 8, 12, 8)
         lay.setSpacing(10)
-        if glyph:
-            icon = QLabel(glyph)
-            icon.setFixedSize(28, 28)
-            icon.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        if icon:
             color = tint or theme.accent()
-            icon.setStyleSheet(f"background: {theme.rgba(color, 0.16)}; color: {color}; border-radius: 14px; "
-                               "font-weight: 700; border: none;")
-            lay.addWidget(icon)
+            circle = QLabel()
+            circle.setFixedSize(28, 28)
+            circle.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            circle.setPixmap(icon_pixmap(icon, 15, color))
+            circle.setStyleSheet(f"background: {theme.rgba(color, 0.16)}; border-radius: 14px; border: none;")
+            lay.addWidget(circle)
         text = QVBoxLayout()
         text.setSpacing(0)
         name = ElidedLabel(title)
@@ -260,8 +497,9 @@ class Section(Card):
     toggled = pyqtSignal()
 
     def __init__(self, key, title, body, action=None):
-        super().__init__()
+        super().__init__(hover=True)
         self.key, self.title, self.body = key, title, body
+        self.slide = None
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(0)
@@ -272,7 +510,7 @@ class Section(Card):
         self.head.setCheckable(True)
         self.head.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
         self.head.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.head.setStyleSheet("QToolButton { border: none; background: transparent; font-weight: 600; padding: 6px; }")
+        Fx(self.head, look_head)
         bar.addWidget(self.head)
         self.count = QLabel("")
         self.count.setStyleSheet("background: palette(midlight); color: palette(placeholder-text); border: none; "
@@ -307,7 +545,6 @@ class Section(Card):
 
     def show_body(self, on):
         self.head.setArrowType(Qt.ArrowType.DownArrow if on else Qt.ArrowType.RightArrow)
-        self.body.setVisible(on)
         data = self.saved()
         if data.get(self.key, False) != on:
             data[self.key] = on
@@ -317,7 +554,33 @@ class Section(Card):
                     json.dump(data, f)
             except OSError:
                 pass
-        self.toggled.emit()
+        if self.slide is not None:
+            self.slide.stop()
+        if not ANIMATIONS or not self.isVisible():
+            self.body.setVisible(on)
+            self.body.setMaximumHeight(NO_LIMIT)
+            self.toggled.emit()
+            return
+        start = self.body.height() if self.body.isVisible() else 0
+        if on:  # grows from where it is, to the height its content wants
+            self.body.setMaximumHeight(start)
+            self.body.setVisible(True)
+            end = self.body.sizeHint().height()
+        else:
+            end = 0
+        self.slide = QVariantAnimation(self)
+        self.slide.setDuration(SLOW)
+        self.slide.setEasingCurve(QEasingCurve.Type.InOutCubic)
+        self.slide.setStartValue(start)
+        self.slide.setEndValue(end)
+        self.slide.valueChanged.connect(lambda v: self.body.setMaximumHeight(int(v)))
+        self.slide.finished.connect(lambda: self.slid(on))
+        self.slide.start()
+
+    def slid(self, on):
+        self.body.setVisible(on)
+        self.body.setMaximumHeight(NO_LIMIT)
+        self.toggled.emit()  # the window follows once the movement is over
 
 
 def scrollable(page):

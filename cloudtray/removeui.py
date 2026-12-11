@@ -13,8 +13,7 @@ from PyQt6.QtWidgets import (
     QVBoxLayout,
 )
 
-from . import config, errors, theme
-from .drivesettings import DriveSettingsDialog
+from . import config, theme
 from .errorsview import ErrorsDialog
 from .i18n import t
 from .widgets import styled
@@ -101,27 +100,10 @@ class RemoveMixin:
         button.clicked.connect(self.remove_cloud)
         row.addWidget(button)
         row.addStretch(1)
-        if not copy:
-            change = styled(QPushButton(t("ds_button")), "link")
-            change.clicked.connect(self.change_settings)
-            row.addWidget(change)
         details = styled(QPushButton(t("er_button")), "link")
         details.clicked.connect(lambda: ErrorsDialog(self.d, self).exec())
         row.addWidget(details)
         return row
-
-    def change_settings(self):
-        dialog = DriveSettingsDialog(self.d, self)
-        if dialog.exec() != QDialog.DialogCode.Accepted:
-            return
-        try:
-            changed = dialog.save()
-        except (ValueError, OSError, SystemExit) as e:
-            QMessageBox.warning(self, self.d.name, t("failed_with", detail=errors.explain(e)))
-            return
-        reload = getattr(self.window(), "on_added", None)
-        if changed and reload:
-            reload()
 
     def remove_cloud(self):
         dlg = RemoveDialog(self.d, self)

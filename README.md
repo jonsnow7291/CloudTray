@@ -209,7 +209,9 @@ Fork the repository and open a pull request. Setup and rules: [CONTRIBUTING.md](
 ## Disclaimer
 
 CloudTray is an independent project. It is not affiliated with or endorsed by Google, Proton or the rclone project.
-Product names are trademarks of their respective owners and are used only to describe compatibility.
+Product names are trademarks of their respective owners and are used only to describe compatibility. The one-color
+icons of Google Drive, OneDrive, Dropbox and Proton Drive come from [Simple Icons](https://simpleicons.org) (CC0) and only
+say which service a cloud is; CloudTray paints them in the colors of your theme.
 
 Changes per version: [CHANGELOG.md](CHANGELOG.md).
 

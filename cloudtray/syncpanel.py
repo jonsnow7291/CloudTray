@@ -279,20 +279,19 @@ class SyncPanel(RemoveMixin, QWidget):
                 self.on_run_finished(not failed)
 
             if active:
-                self.state, text = "active", "🔄 " + (t("working") if self.op_running else t("syncing"))
+                self.state, text = "active", t("working") if self.op_running else t("syncing")
             elif failed:
-                self.state, text = "error", "⚠ " + t("last_error")
+                self.state, text = "error", t("last_error")
                 self.status.setToolTip(errors.last_problem(self.d.log))
             elif paused:
-                self.state, text = "paused", "⏸ " + t("paused")
+                self.state, text = "paused", t("paused")
             else:
-                self.state, text = "ok", "✔ " + t("up_to_date")
+                self.state, text = "ok", t("up_to_date")
             self.status.show_state(text, self.state)
             self.bar.setVisible(active)
             self.ts = ts
 
-            mark = "✘" if failed else "✔"
-            self.v_last.setText(f"{clock(ts)}  ({ago(ts)})  {mark}" if ts else "—")
+            self.v_last.setText(f"{clock(ts)}  ({ago(ts)})" if ts else "—")
             if active:
                 self.v_next.setText(t("in_progress"))
             elif paused:
@@ -309,7 +308,7 @@ class SyncPanel(RemoveMixin, QWidget):
             self.changed.emit()
         except Exception as e:  # a timer slot: an exception that escapes here would close the whole application
             print("refresh error:", e, file=sys.stderr, flush=True)
-            self.status.show_state("⚠ " + t("refresh_error"), "error")
+            self.status.show_state(t("refresh_error"), "error")
             self.status.setToolTip(str(e))
 
     def on_run_finished(self, ok):
@@ -351,8 +350,11 @@ class SyncPanel(RemoveMixin, QWidget):
 
     @staticmethod
     def change_row(hhmm, kind, direction, name):
-        glyph, tint = ("✕", theme.danger()) if kind == "deleted" else (("↓", theme.ok()) if direction == "down" else ("↑", theme.accent()))
-        return Row(name, f"{t('ev_' + kind)} · {hhmm}", glyph=glyph, tint=tint)
+        if kind == "deleted":
+            icon, tint = "x", theme.danger()
+        else:
+            icon, tint = ("arrow-down", theme.ok()) if direction == "down" else ("arrow-up", theme.accent())
+        return Row(name, f"{t('ev_' + kind)} · {hhmm}", icon=icon, tint=tint)
 
     def on_local(self, total, n):
         self.local_busy = False

@@ -94,11 +94,6 @@ def parse_events(lines, limit=10):
     return events[-limit:][::-1]
 
 
-def format_event(kind, direction, name):
-    mark = "🗑" if kind == "deleted" else ("↓" if direction == "down" else "↑")
-    return f"{mark}  {name}  ({kind})"
-
-
 def last_run(lines):
     start = 0
     for i, line in enumerate(lines):

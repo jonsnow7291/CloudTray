@@ -9,9 +9,10 @@ from PyQt6.QtWidgets import QHeaderView, QLabel, QMenu, QStackedWidget, QTreeWid
 from .i18n import t
 from .offline import MARKER
 from .util import human_size
+from .widgets import icon
 
 COPY, PATH = Qt.ItemDataRole.UserRole, Qt.ItemDataRole.UserRole + 1
-MARKS = {"ok": "✔", "active": "🔄", "error": "⚠", "paused": "⏸"}
+MARKS = {"ok": "check", "active": "sync", "error": "alert", "paused": "pause"}  # names of the icons
 
 
 def folder_size(path):
@@ -169,4 +170,4 @@ class OfflineView(QWidget):
             self.sync_children(self.tree.topLevelItem(i))
         for item, panel in zip(self.roots, self.panels):
             item.setText(1, human_size(folder_size(panel.d.local)))
-            item.setText(2, MARKS.get(panel.state, ""))
+            item.setIcon(2, icon(MARKS[panel.state]) if panel.state in MARKS else QIcon())

@@ -8,7 +8,7 @@ from .i18n import t
 from .util import human_size, is_temporary
 
 KEEP = 100
-MARKS = {"downloaded": "⬇", "uploaded": "⬆", "freed": "☁", "restored": "↩"}
+KINDS = ("downloaded", "uploaded", "freed", "restored")
 
 
 def _path(drive):
@@ -46,7 +46,7 @@ def entries(drive, limit=10):
     for line in reversed(_read(drive)):
         try:
             e = json.loads(line)
-            if is_temporary(e.get("name", "")) or e["kind"] not in MARKS:
+            if is_temporary(e.get("name", "")) or e["kind"] not in KINDS:
                 continue
             out.append({"time": float(e["time"]), "kind": e["kind"], "name": e["name"], "size": e.get("size") or 0})
         except (ValueError, KeyError, TypeError):
@@ -62,5 +62,5 @@ def recent(drive, limit=10):
     for e in entries(drive, limit):
         when = time.strftime("%d/%m %H:%M", time.localtime(e["time"]))
         size = f" · {human_size(e['size'])}" if e["size"] else ""
-        out.append(f"{MARKS[e['kind']]} {t('act_' + e['kind'])}: {e['name']}{size} · {when}")
+        out.append(f"{t('act_' + e['kind'])}: {e['name']}{size} · {when}")
     return out

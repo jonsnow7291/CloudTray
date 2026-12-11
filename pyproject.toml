@@ -25,4 +25,4 @@ cloudtray = "cloudtray.__main__:main"
 packages = ["cloudtray"]
 
 [tool.setuptools.package-data]
-cloudtray = ["assets/*.svg", "assets/emblems/*.svg"]
+cloudtray = ["assets/*.svg", "assets/emblems/*.svg", "assets/clouds/*.svg", "assets/icons/*.svg"]

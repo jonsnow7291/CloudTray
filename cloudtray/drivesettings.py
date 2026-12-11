@@ -4,7 +4,7 @@ import os
 from PyQt6.QtWidgets import (QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QHBoxLayout, QLabel,
                              QLineEdit, QMessageBox, QPushButton, QVBoxLayout)
 
-from . import config, offline, units
+from . import config, errors, offline, units
 from .i18n import t
 
 CACHE_SIZES = ["1G", "2G", "5G", "10G", "20G", "50G"]
@@ -99,3 +99,20 @@ class DriveSettingsDialog(QDialog):
 
     def save(self):
         return apply(self.d, self.name.text(), self.cache.currentText(), self.folder.text())
+
+
+def editable(d):
+    """Offline copies are not changed on their own: they follow the cloud they belong to."""
+    return not (d.mode == "sync" and d.remote.endswith("/"))
+
+
+def edit(d, parent=None):
+    """Open the settings of a cloud and save them. True if something changed that needs the application to reload."""
+    dialog = DriveSettingsDialog(d, parent)
+    if dialog.exec() != QDialog.DialogCode.Accepted:
+        return False
+    try:
+        return dialog.save()
+    except (ValueError, OSError, SystemExit) as e:
+        QMessageBox.warning(parent, d.name, t("failed_with", detail=errors.explain(e)))
+        return False

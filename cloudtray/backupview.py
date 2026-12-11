@@ -12,6 +12,7 @@ from . import actions, backup, config, errors, instant
 from .backupdialog import BackupDialog, RecoverDialog
 from .i18n import t
 from .util import ago, epoch, sd_show
+from .widgets import icon
 
 
 class BackupView(QWidget):
@@ -103,14 +104,18 @@ class BackupView(QWidget):
             props = sd_show(b.unit, "ActiveState", "ExecMainExitTimestamp", "ExecMainStatus")
             when = epoch(props.get("ExecMainExitTimestamp"))
             if props.get("ActiveState") == "activating":
-                state = "🔄 " + t("in_progress")
+                state, mark = t("in_progress"), "sync"
             elif when:
-                state = ("✔ " if props.get("ExecMainStatus") == "0" else "⚠ ") + ago(when)
+                state, mark = ago(when), "check" if props.get("ExecMainStatus") == "0" else "alert"
             else:
-                state = "—"
+                state, mark = "—", None
             cloud = next((d.name for d in self.drives if d.remote == b.remote), b.remote)
-            item = QTreeWidgetItem(self.tree, [b.source.replace(config.HOME, "~"), ("🔒 " if b.encrypted else "") + cloud, state])
+            item = QTreeWidgetItem(self.tree, [b.source.replace(config.HOME, "~"), cloud, state])
             item.setIcon(0, QIcon.fromTheme("folder"))
+            if b.encrypted:
+                item.setIcon(1, icon("lock"))
+            if mark:
+                item.setIcon(2, icon(mark))
             item.setData(0, Qt.ItemDataRole.UserRole, b.id)
             if b.id == current:
                 item.setSelected(True)

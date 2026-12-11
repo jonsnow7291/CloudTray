@@ -23,7 +23,7 @@ from .i18n import t
 from .util import ago, human_size, is_temporary, rclone_about, sd_show, sh, vfs_dirs
 from .removeui import RemoveMixin
 from .transfers import TransferMonitor
-from .widgets import Card, clear_layout, dim, progress_bar, Row, RowList, Section, StatTile, status_label, styled, title_row
+from .widgets import Card, clear_layout, dim, icon_label, progress_bar, Row, RowList, Section, StatTile, status_label, styled, title_row
 
 
 PEEK_BYTES = 256 * 1024  # same limit as the Dolphin plugin
@@ -85,7 +85,6 @@ class MountPanel(RemoveMixin, QWidget):
         for section in self.sections:
             section.toggled.connect(self.changed.emit)
             root.addWidget(section)
-        root.addStretch(1)  # spare height goes below the information, not between its rows
         self.history_key = None
 
         btns = QHBoxLayout()
@@ -98,6 +97,7 @@ class MountPanel(RemoveMixin, QWidget):
             btns.addWidget(b)
         root.addLayout(btns)
         root.addLayout(self.remove_row())
+        root.addStretch(1)  # spare height goes below the buttons, so closed lists leave no gap above them
 
         self.cache_done.connect(self.on_cache)
         self.account_done.connect(self.on_account)
@@ -132,16 +132,17 @@ class MountPanel(RemoveMixin, QWidget):
     def refresh(self):
         try:
             active = sd_show(self.d.mount_unit, "ActiveState").get("ActiveState")
+            icon = None
             if self.busy:
                 self.state, text = "active", t("freeing")
             elif self.transferring and os.path.ismount(self.d.local):
                 up = all(r["upload"] for r in self.transferring)
-                self.state, text = "active", ("⬆ " + t("uploading")) if up else ("⬇ " + t("downloading"))
+                self.state, text, icon = "active", t("uploading" if up else "downloading"), "arrow-up" if up else "arrow-down"
             elif active == "active" and os.path.ismount(self.d.local):
-                self.state, text = "ok", "✔ " + t("mounted")
+                self.state, text = "ok", t("mounted")
             else:
-                self.state, text = "error", "⚠ " + t("unmounted")
-            self.status.show_state(text, self.state)
+                self.state, text = "error", t("unmounted")
+            self.status.show_state(text, self.state, icon)
             self.show_history()
             self.bar.setVisible(self.busy)
             self.b_clear_files.setEnabled(not self.busy)
@@ -149,7 +150,7 @@ class MountPanel(RemoveMixin, QWidget):
             self.changed.emit()
         except Exception as e:  # a timer slot: an exception that escapes here would close the whole application
             print("refresh error:", e, file=sys.stderr, flush=True)
-            self.status.show_state("⚠ " + t("refresh_error"), "error")
+            self.status.show_state(t("refresh_error"), "error")
             self.status.setToolTip(str(e))
 
     def clear_history(self):
@@ -167,10 +168,10 @@ class MountPanel(RemoveMixin, QWidget):
         self.scan_cache()  # something changed, so the list of downloaded files did too
 
     def history_row(self, e):
-        glyph, tint = {"downloaded": ("↓", theme.ok()), "uploaded": ("↑", theme.accent()),
-                       "freed": ("☁", theme.muted()), "restored": ("↩", theme.accent())}[e["kind"]]
+        icon, tint = {"downloaded": ("arrow-down", theme.ok()), "uploaded": ("arrow-up", theme.accent()),
+                      "freed": ("cloud", theme.muted()), "restored": ("undo", theme.accent())}[e["kind"]]
         what = [t("act_" + e["kind"])] + ([human_size(e["size"])] if e["size"] else []) + [ago(e["time"])]
-        return Row(e["name"], " · ".join(what), glyph=glyph, tint=tint)
+        return Row(e["name"], " · ".join(what), icon=icon, tint=tint)
 
     def summary(self):
         if self.state == "active" and self.transferring and not self.busy:
@@ -183,8 +184,13 @@ class MountPanel(RemoveMixin, QWidget):
         self.transferring = rows
         clear_layout(self.transfer_rows)
         for row in rows[:5]:
-            mark = "⬆ " + t("uploading") if row["upload"] else "⬇ " + t("downloading")
-            self.transfer_rows.addWidget(QLabel(f"{mark} {row['name']}"))
+            head = QWidget()
+            line = QHBoxLayout(head)
+            line.setContentsMargins(0, 0, 0, 0)
+            line.setSpacing(6)
+            line.addWidget(icon_label("arrow-up" if row["upload"] else "arrow-down", 14, theme.accent()))
+            line.addWidget(QLabel(f"{t('uploading' if row['upload'] else 'downloading')} {row['name']}"), 1)
+            self.transfer_rows.addWidget(head)
             bar = QProgressBar()
             bar.setRange(0, 100)
             bar.setValue(max(0, min(100, row["percentage"])))

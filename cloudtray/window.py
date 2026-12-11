@@ -2,7 +2,7 @@
 import os
 import sys
 
-from PyQt6.QtCore import QProcess, Qt, QTimer
+from PyQt6.QtCore import pyqtSignal, QEvent, QProcess, Qt, QTimer
 from PyQt6.QtGui import QAction, QIcon
 from PyQt6.QtWidgets import (
     QApplication,
@@ -11,6 +11,7 @@ from PyQt6.QtWidgets import (
     QMenu,
     QPushButton,
     QScrollArea,
+    QSizePolicy,
     QStackedWidget,
     QSystemTrayIcon,
     QTabWidget,
@@ -31,7 +32,7 @@ from .util import ago, sh
 from .welcome import WelcomeView
 from .mountpanel import MountPanel
 from .syncpanel import SyncPanel
-from .widgets import asset_icon, badge, scrollable, Section
+from .widgets import asset_icon, drive_pixmap, scrollable, Section
 
 
 FIRST_CLOUD = "CLOUDTRAY_FIRST_CLOUD"
@@ -111,14 +112,19 @@ class Switcher(QWidget):
 
     STYLE = """
         QPushButton[segment="true"] { padding: 7px; border: 1px solid palette(mid); background: palette(button); }
+        QPushButton[segment="true"]:hover:!checked { background: palette(midlight); }
         QPushButton[segment="true"]:checked { background: palette(highlight); color: palette(highlighted-text);
                               border-color: palette(highlight); font-weight: bold; }
         QPushButton[segment="true"]#first { border-top-left-radius: 6px; border-bottom-left-radius: 6px; }
         QPushButton[segment="true"]#last { border-top-right-radius: 6px; border-bottom-right-radius: 6px; }
     """
 
+    changed = pyqtSignal()
+
     def __init__(self, pages):
         super().__init__()
+        self.pages = [page for _label, page in pages]
+        self.heights = [page.sizePolicy().verticalPolicy() for page in self.pages]
         lay = QVBoxLayout(self)
         row = QHBoxLayout()
         row.setSpacing(0)
@@ -142,6 +148,12 @@ class Switcher(QWidget):
     def setCurrentIndex(self, i):
         self.buttons[i].setChecked(True)
         self.stack.setCurrentIndex(i)
+        for n, page in enumerate(self.pages):  # only the page in view counts for the height of the whole
+            policy = page.sizePolicy()
+            policy.setVerticalPolicy(self.heights[n] if n == i else QSizePolicy.Policy.Ignored)
+            page.setSizePolicy(policy)
+        self.stack.updateGeometry()
+        self.changed.emit()
 
 
 class Window(QWidget):
@@ -162,7 +174,7 @@ class Window(QWidget):
                 panel.problem = None
                 panel.changed.connect(self.update_tray)
                 for section in panel.findChildren(Section):  # the window follows what is opened or closed
-                    section.toggled.connect(lambda: QTimer.singleShot(0, self.fit_screen))
+                    section.toggled.connect(self.refit)
                 self.panels.append(panel)
                 banner = ProblemBanner(panel)
                 panel.layout().insertWidget(1, banner)
@@ -173,6 +185,7 @@ class Window(QWidget):
             self.tabs.setCornerWidget(self.gear_button(), Qt.Corner.TopRightCorner)
             self.add_tabs(drives)
             self.tabs.addTab(scrollable(BackupView(drives)), QIcon.fromTheme("document-save"), t("tab_backups"))
+            self.tabs.currentChanged.connect(lambda _i: self.refit())
         else:
             self.setMinimumHeight(420)
             top = QHBoxLayout()
@@ -180,13 +193,6 @@ class Window(QWidget):
             top.addWidget(self.gear_button())  # the language can be chosen from the very start
             lay.addLayout(top)
             lay.addWidget(WelcomeView(self.add_cloud))
-        if drives:
-            row = QHBoxLayout()
-            row.addStretch(1)
-            add = QPushButton(t("add_cloud"))
-            add.clicked.connect(self.add_cloud)
-            row.addWidget(add)
-            lay.addLayout(row)
         self.update_tray()
 
     def gear_button(self):
@@ -198,9 +204,13 @@ class Window(QWidget):
         return gear
 
     def open_settings(self):
-        dialog = SettingsDialog(self)
-        if dialog.exec() == SettingsDialog.DialogCode.Accepted and dialog.apply() and self.on_added:
-            self.on_added()  # reload with the new texts
+        dialog = SettingsDialog(self, [p.d for p in self.panels])
+        accepted = dialog.exec() == SettingsDialog.DialogCode.Accepted
+        changed = accepted and dialog.apply()
+        if dialog.add_requested and self.add_cloud():
+            return  # adding a cloud reloads everything
+        if (changed or dialog.reload) and self.on_added:
+            self.on_added()  # reload with the new texts or the changed clouds
 
     def add_cloud(self):
         from .wizard import SetupWizard
@@ -210,10 +220,13 @@ class Window(QWidget):
             if first:
                 os.environ[FIRST_CLOUD] = "1"  # explain the next steps once the panel reloads
             self.on_added()
+            return True
+        return False
 
     def add_tabs(self, drives):
         """One tab per cloud. Offline folders go inside their cloud, in a second sub-tab."""
         self.places = {}  # drive id -> function that brings its panel to the front
+        self.tab_drives = {}  # tab number -> its cloud, to repaint the icons when the theme changes
         copies = {}
         for panel in self.panels:
             parent = offline.parent_of(panel.d, drives)
@@ -234,26 +247,43 @@ class Window(QWidget):
                 views.append((t("tab_trash"), TrashView(panel.d)))
             if views:
                 page = inner = Switcher([(t("tab_on_demand"), panel), *views])
-            index = self.tabs.addTab(scrollable(page), QIcon(badge(panel.d.name, 18)), panel.d.name)
+                inner.changed.connect(self.refit)
+            index = self.tabs.addTab(scrollable(page), self.tab_icon(panel.d), panel.d.name)
+            self.tab_drives[index] = panel.d
             self.places[panel.d.id] = lambda i=index, w=inner: (self.tabs.setCurrentIndex(i),
                                                                 w and w.setCurrentIndex(0))
             for n, copy in enumerate(mine):
                 self.places[copy.d.id] = lambda i=index, w=inner, n=n, v=view: (
                     self.tabs.setCurrentIndex(i), w.setCurrentIndex(1), v.show_copy(n))
 
+    @staticmethod
+    def tab_icon(d):
+        return QIcon(drive_pixmap(d, 18, tile=False))
+
+    def changeEvent(self, event):
+        if event.type() in (QEvent.Type.PaletteChange, QEvent.Type.ApplicationPaletteChange) and self.tabs:
+            for index, d in getattr(self, "tab_drives", {}).items():
+                self.tabs.setTabIcon(index, self.tab_icon(d))
+        super().changeEvent(event)
+
     def page(self):
         page = self.tabs.currentWidget()
         return page.widget() if isinstance(page, QScrollArea) else page
 
+    def refit(self):
+        QTimer.singleShot(0, self.fit_screen)  # after the layout has taken the change
+
     def fit_screen(self):
-        """As tall as the content needs, but never taller than the screen."""
+        """As tall as what is in view needs, but never taller than the screen."""
         screen = self.screen()
-        if screen is None or not self.tabs:
+        area = self.tabs.currentWidget() if self.tabs else None
+        if screen is None or not isinstance(area, QScrollArea):
             return
-        wanted = max((self.tabs.widget(i).widget().sizeHint().height() for i in range(self.tabs.count())
-                      if isinstance(self.tabs.widget(i), QScrollArea)), default=500)
+        QApplication.sendPostedEvents(None, QEvent.Type.LayoutRequest)  # so the size asked for is the new one
+        chrome = self.height() - area.viewport().height() if self.isVisible() else 110  # tabs, button, margins
         room = screen.availableGeometry().height() - 60
-        self.resize(max(self.width(), self.minimumSizeHint().width()), min(wanted + 110, room))
+        self.resize(max(self.width(), self.minimumSizeHint().width()),
+                    min(area.widget().sizeHint().height() + chrome, room))
 
     def place(self):
         """Which tab and view are open, as "tab:view", to come back to them after a reload."""
