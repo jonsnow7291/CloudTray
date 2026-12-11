@@ -13,7 +13,7 @@ from PyQt6.QtWidgets import (
     QProgressBar, QPushButton, QRadioButton, QVBoxLayout, QWidget, QWizard, QWizardPage,
 )
 
-from . import config, errors, units
+from . import config, errors, theme, units
 from .rcloneconfig import ConfigFlow, default_of
 from .i18n import language, t
 from .util import human_size, sh
@@ -315,7 +315,7 @@ class OptionsPage(QWizardPage):
         form.addRow(t("w_cache"), self.cache)
         form.addRow(t("w_interval"), self.interval)
         self.error = QLabel("")
-        self.error.setStyleSheet("color: #c0392b")
+        self.error.setStyleSheet(f"color: {theme.danger()}")
         self.error.setWordWrap(True)
         form.addRow(self.error)
         self.mode_mount.toggled.connect(self.update_enabled)

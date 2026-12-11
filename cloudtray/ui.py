@@ -19,6 +19,7 @@ from PyQt6.QtWidgets import (
     QMessageBox, QProgressBar, QPushButton, QSystemTrayIcon, QTabWidget, QVBoxLayout, QWidget,
 )
 
+from . import theme
 from .autosplit import AutoSplit
 from .backupview import BackupView
 from . import errors, pause, welcome
@@ -138,7 +139,7 @@ class RemoveDialog(QDialog):
         self.complete.toggled.connect(toggled)
         buttons = QDialogButtonBox()
         ok = buttons.addButton(t("r_remove"), QDialogButtonBox.ButtonRole.AcceptRole)
-        ok.setStyleSheet("color: #c0392b")
+        ok.setStyleSheet(f"color: {theme.danger()}")
         buttons.addButton(t("r_cancel"), QDialogButtonBox.ButtonRole.RejectRole)
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
@@ -183,7 +184,7 @@ class RemoveMixin:
         copy = self.d.mode == "sync" and self.d.remote.endswith("/")
         button = QPushButton(t("r_button_offline" if copy else "r_button"))
         button.setFlat(True)
-        button.setStyleSheet("color: #c0392b")
+        button.setStyleSheet(f"color: {theme.danger()}")
         button.clicked.connect(self.remove_cloud)
         row.addWidget(button)
         row.addStretch(1)
@@ -387,12 +388,14 @@ class MountPanel(RemoveMixin, QWidget):
         root.addLayout(grid)
 
         self.history = QListWidget()
-        self.history.setMinimumHeight(110)
+        self.history.setMinimumHeight(80)
+        self.history.setMaximumHeight(130)
         b_history = QPushButton(t("clear_history"))
         b_history.clicked.connect(self.clear_history)
         self.sections = [Section("activity", t("activity"), with_button(self.history, b_history))]
         self.files = QListWidget()
-        self.files.setMinimumHeight(130)
+        self.files.setMinimumHeight(100)
+        self.files.setMaximumHeight(150)
         hint = QLabel(t("cache_hint"))
         hint.setWordWrap(True)
         hint.setStyleSheet("color: palette(mid)")

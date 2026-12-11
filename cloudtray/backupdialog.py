@@ -4,7 +4,7 @@ import os
 from PyQt6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QHBoxLayout, QLabel,
                              QLineEdit, QMessageBox, QPushButton, QVBoxLayout)
 
-from . import backup, config
+from . import backup, config, theme
 from .i18n import t
 
 
@@ -38,7 +38,7 @@ class BackupDialog(QDialog):
             form.addRow(t(label), edit)
         self.warning = QLabel(t("b_encrypt_warning"))
         self.warning.setWordWrap(True)
-        self.warning.setStyleSheet("color: #c0392b")
+        self.warning.setStyleSheet(f"color: {theme.danger()}")
         form.addRow(self.warning)
         rows = [self.password, self.repeat, self.warning]
 
