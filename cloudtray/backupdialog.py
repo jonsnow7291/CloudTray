@@ -6,6 +6,7 @@ from PyQt6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, QF
 
 from . import backup, config, theme
 from .i18n import t
+from .widgets import Card, dim, styled
 
 
 class BackupDialog(QDialog):
@@ -15,7 +16,11 @@ class BackupDialog(QDialog):
         self.setWindowTitle(t("b_dialog"))
         self.setMinimumWidth(520)
         lay = QVBoxLayout(self)
-        form = QFormLayout()
+        lay.setSpacing(12)
+        card = Card()
+        form = QFormLayout(card)
+        form.setContentsMargins(16, 14, 16, 14)
+        form.setVerticalSpacing(10)
         form.addRow(t("col_folder"), QLabel(source.replace(config.HOME, "~")))
         self.cloud = QComboBox()
         self.cloud.addItems([d.name for d in mounts])
@@ -24,7 +29,7 @@ class BackupDialog(QDialog):
         row = QHBoxLayout()
         self.folder = QLineEdit(backup.default_folder())
         self.folder.textChanged.connect(self.update_preview)
-        change, default = QPushButton(t("b_change")), QPushButton(t("b_default"))
+        change, default = styled(QPushButton(t("b_change"))), styled(QPushButton(t("b_default")))
         change.clicked.connect(self.browse)
         default.clicked.connect(lambda: self.folder.setText(backup.default_folder()))
         for widget in (self.folder, change, default):
@@ -49,12 +54,12 @@ class BackupDialog(QDialog):
 
         self.encrypt.toggled.connect(toggled)
         toggled(False)
-        lay.addLayout(form)
+        lay.addWidget(card)
         self.name = os.path.basename(source.rstrip("/"))
         self.preview = QLabel()
         self.preview.setWordWrap(True)
         lay.addWidget(self.preview)
-        notes = QLabel(t("b_notes", days=backup.KEEP_DAYS))
+        notes = dim(t("b_notes", days=backup.KEEP_DAYS))
         notes.setWordWrap(True)
         lay.addWidget(notes)
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
@@ -110,10 +115,14 @@ class RecoverDialog(QDialog):
         self.setWindowTitle(t("b_recover_title"))
         self.setMinimumWidth(540)
         lay = QVBoxLayout(self)
-        hint = QLabel(t("b_recover_hint"))
+        lay.setSpacing(12)
+        hint = dim(t("b_recover_hint"))
         hint.setWordWrap(True)
         lay.addWidget(hint)
-        form = QFormLayout()
+        card = Card()
+        form = QFormLayout(card)
+        form.setContentsMargins(16, 14, 16, 14)
+        form.setVerticalSpacing(10)
         self.cloud = QComboBox()
         self.cloud.addItems([d.name for d in mounts])
         form.addRow(t("col_cloud"), self.cloud)
@@ -124,11 +133,11 @@ class RecoverDialog(QDialog):
             row = QHBoxLayout()
             row.addWidget(edit)
             if browse:
-                button = QPushButton(t("b_change"))
+                button = styled(QPushButton(t("b_change")))
                 button.clicked.connect(browse)
                 row.addWidget(button)
             form.addRow(t(label), row)
-        lay.addLayout(form)
+        lay.addWidget(card)
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
         buttons.accepted.connect(self.check)
         buttons.rejected.connect(self.reject)
