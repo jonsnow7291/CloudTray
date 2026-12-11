@@ -1,46 +1,56 @@
 """What someone sees before adding the first cloud, and right after it."""
 import os
 
-from PyQt6.QtCore import Qt, QUrl
-from PyQt6.QtGui import QDesktopServices, QIcon
+from PyQt6.QtCore import QEvent, Qt, QUrl
+from PyQt6.QtGui import QDesktopServices
 from PyQt6.QtWidgets import QLabel, QMessageBox, QPushButton, QVBoxLayout, QWidget
 
-from . import config
+from . import config, theme
 from .i18n import t
+from .widgets import app_logo, dim, styled
 
 GUIDE = "https://jonsnow7291.github.io/CloudTray/nubes.html"
-LOGO = os.path.join(os.path.dirname(__file__), "assets", "cloudtray.svg")
 
 
 class WelcomeView(QWidget):
+    """The first screen: the cloud in the desktop's accent color, what CloudTray does and one button."""
+
     def __init__(self, add_cloud):
         super().__init__()
         lay = QVBoxLayout(self)
+        lay.setSpacing(12)
         lay.addStretch(1)
-        logo = QLabel()
-        logo.setPixmap(QIcon(LOGO).pixmap(96, 96))
+        self.logo = QLabel()
+        self.logo.setFixedSize(96, 96)
+        self.logo.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.paint_logo()
         title = QLabel(t("welcome_title"))
         title.setStyleSheet("font-size: 20pt; font-weight: bold")
-        body = QLabel(t("welcome_body"))
-        self.button = QPushButton(t("welcome_add"))
+        body = dim(t("welcome_body"))
+        self.button = styled(QPushButton(t("welcome_add")), "primary")
         self.button.setMinimumHeight(44)
-        self.button.setStyleSheet("QPushButton { background: #1b5fd0; color: white; border: none; border-radius: 8px; "
-                                  "padding: 8px 28px; font-weight: bold }")
+        self.button.setMinimumWidth(220)
         self.button.clicked.connect(add_cloud)
-        guide = QPushButton(t("welcome_guide"))
-        guide.setFlat(True)
-        guide.setStyleSheet("color: #3d8bfd; text-decoration: underline")
-        guide.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(GUIDE)))
-        tip = QLabel(t("welcome_tray"))
-        tip.setStyleSheet("font-size: 9pt")
-        for widget in (logo, title, body, self.button, guide, tip):
-            if isinstance(widget, QLabel):
-                widget.setWordWrap(widget is not logo)
+        self.guide = styled(QPushButton(t("welcome_guide")), "link")
+        self.guide.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(GUIDE)))
+        tip = dim(t("welcome_tray"))
+        for widget in (self.logo, title, body, self.button, self.guide, tip):
+            if isinstance(widget, QLabel) and widget is not self.logo:
+                widget.setWordWrap(True)
                 widget.setAlignment(Qt.AlignmentFlag.AlignCenter)
                 lay.addWidget(widget)
             else:
                 lay.addWidget(widget, 0, Qt.AlignmentFlag.AlignHCenter)
         lay.addStretch(2)
+
+    def paint_logo(self):
+        accent = theme.accent()
+        self.logo.setPixmap(app_logo(96, accent))
+
+    def changeEvent(self, event):
+        if event.type() in (QEvent.Type.PaletteChange, QEvent.Type.ApplicationPaletteChange):
+            self.paint_logo()
+        super().changeEvent(event)
 
 
 def first_launch_pending():

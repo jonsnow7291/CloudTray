@@ -182,6 +182,20 @@ with mock.patch.object(mountpanel, "sd_show", return_value={}), mock.patch.objec
     for s in win.panels[0].sections: s.head.setChecked(False)
     app.processEvents(); app.processEvents()
     assert win.height() < opened and abs(win.height() - before) < 4, "closing them gives the room back"
+# ---- the first screen follows the theme and does what it says
+from cloudtray import welcome
+added = []
+first = welcome.WelcomeView(lambda: added.append(1)); first.show()
+first.button.click(); assert added == [1]
+with mock.patch.object(welcome.QDesktopServices, "openUrl") as opener:
+    first.guide.click()
+assert opener.call_args.args[0].toString() == welcome.GUIDE
+theme_of("#eff0f1", "#232629", "#3daee9"); blue = first.logo.pixmap().toImage()
+theme_of("#31363b", "#eff0f1", "#e9803d"); app.sendEvent(first, QEvent(QEvent.Type.PaletteChange))
+assert first.logo.pixmap().toImage() != blue, "the cloud takes the accent color of the desktop"
+assert "#1b5fd0" not in first.button.styleSheet(), "no fixed blue: the button takes the accent color"
+palette("#eff0f1")
+
 # ---- the About page is complete
 from PyQt6.QtWidgets import QApplication as App
 import cloudtray

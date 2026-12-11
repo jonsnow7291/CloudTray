@@ -380,6 +380,12 @@ def _glyph(name, color, size):
     return _render((ASSETS / "clouds" / f"{name}.svg").read_text().replace("<path", f'<path fill="{color}"'), size)
 
 
+def app_logo(size, color=None):
+    """The CloudTray cloud in the accent color of the desktop (or `color`)."""
+    color = color or theme.accent()
+    return _render((ASSETS / "cloudtray.svg").read_text().replace("#3d8bfd", color), size)
+
+
 def icon_pixmap(name, size=16, color=None):
     """A small line icon (check, alert, arrow-up...) in `color`, by default the text color of the theme."""
     color = color or QApplication.palette().color(QPalette.ColorRole.WindowText).name()

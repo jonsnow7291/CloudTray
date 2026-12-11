@@ -155,7 +155,16 @@ def main():
             save(box, "ajustes.png")
             tray_strip()
             tray_menu(win)
+            welcome()
         win.close()
+
+
+def welcome():
+    """The first screen, with no cloud yet."""
+    win = make_window([])
+    win.resize(540, 480)
+    save(win, "bienvenida.png")
+    win.close()
 
 
 def tray_strip():
