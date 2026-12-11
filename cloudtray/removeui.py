@@ -13,10 +13,10 @@ from PyQt6.QtWidgets import (
     QVBoxLayout,
 )
 
-from . import config, theme
+from . import config, errors, theme
 from .errorsview import ErrorsDialog
 from .i18n import t
-from .widgets import styled
+from .widgets import BadgeButton, styled
 
 
 class RemoveDialog(QDialog):
@@ -83,6 +83,7 @@ class RemoveDialog(QDialog):
 
 
 class RemoveMixin:
+    """What the panels share: the periodic refresh, the errors button and removing the cloud."""
     HIDDEN_EVERY = 6  # while the window is closed and idle, look every 6th tick (30 s) instead of every 5 s
     _ticks = 0
 
@@ -91,24 +92,24 @@ class RemoveMixin:
         if self.window().isVisible() or self.state == "active" or self._ticks % self.HIDDEN_EVERY == 0:
             self.refresh()
 
-    """Adds a "Remove this cloud…" button to a panel."""
+    def errors_button(self):
+        """The button that opens the errors; it carries the number of them, so nobody has to open it to know."""
+        button = styled(BadgeButton(t("er_button")), "link")
+        button.clicked.connect(lambda: ErrorsDialog(self.d, self).exec())
+        self.error_buttons = [*getattr(self, "error_buttons", []), button]
+        return button
 
-    def remove_row(self):
-        row = QHBoxLayout()
-        copy = self.d.mode == "sync" and self.d.remote.endswith("/")
-        button = styled(QPushButton(t("r_button_offline" if copy else "r_button")), "danger")
-        button.clicked.connect(self.remove_cloud)
-        row.addWidget(button)
-        row.addStretch(1)
-        details = styled(QPushButton(t("er_button")), "link")
-        details.clicked.connect(lambda: ErrorsDialog(self.d, self).exec())
-        row.addWidget(details)
-        return row
+    def update_errors(self):
+        n = errors.count(self.d.log)
+        for button in getattr(self, "error_buttons", []):
+            button.set_count(n)
+            button.setToolTip(t("er_count_tip", n=n) if n else "")
 
     def remove_cloud(self):
+        """Ask how, and start removing. True if it started (the window reloads when it ends), False if cancelled."""
         dlg = RemoveDialog(self.d, self)
         if dlg.exec() != QDialog.DialogCode.Accepted:
-            return
+            return False
         args = ["-m", "cloudtray", "remove", self.d.id, "--yes"]
         args += ["--delete-local"] if dlg.delete_local() else []
         args += ["--delete-remote"] if dlg.delete_remote() else []
@@ -119,6 +120,7 @@ class RemoveMixin:
         proc.finished.connect(lambda code, _s: self._removed(code, proc))
         proc.start(sys.executable, args)
         self._remove_proc = proc
+        return True
 
     def _removed(self, code, proc):
         out = bytes(proc.readAll()).decode("utf-8", "replace").strip()

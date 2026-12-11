@@ -99,7 +99,7 @@ class SyncPanel(RemoveMixin, QWidget):
 
         self.compact = False
         self.changes = RowList(170)
-        self.changes_section = Section("recent_changes", t("recent_changes"), self.changes)
+        self.changes_section = Section("recent_changes", t("recent_changes"), self.changes, self.errors_button())
         self.changes_section.toggled.connect(self.changed.emit)
         root.addWidget(self.changes_section)
 
@@ -134,7 +134,11 @@ class SyncPanel(RemoveMixin, QWidget):
         for b in (self.b_sync, self.b_pause, b_open, b_web):
             btns.addWidget(b)
         root.addLayout(btns)
-        root.addLayout(self.remove_row())
+        if d.remote.endswith("/"):  # an offline copy hides the lists above, so its errors button goes here
+            row = QHBoxLayout()
+            row.addStretch(1)
+            row.addWidget(self.errors_button())
+            root.addLayout(row)
 
         self.local_done.connect(self.on_local)
         self.account_done.connect(self.on_account)
@@ -305,6 +309,7 @@ class SyncPanel(RemoveMixin, QWidget):
             events = [e for e in log_events(self.d.log) if offline.MARKER not in e[3]]
             self.changes.set_rows([self.change_row(*e) for e in events] or [Row(t("no_changes"))])
             self.changes_section.set_count(len(events))
+            self.update_errors()
             self.changed.emit()
         except Exception as e:  # a timer slot: an exception that escapes here would close the whole application
             print("refresh error:", e, file=sys.stderr, flush=True)

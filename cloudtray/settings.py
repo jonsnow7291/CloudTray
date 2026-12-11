@@ -28,6 +28,18 @@ def page(title, *cards):
     return widget
 
 
+def buttons_row(buttons):
+    """Several buttons side by side, to put at the right end of a row."""
+    box = QWidget()
+    box.setProperty("right", True)
+    lay = QHBoxLayout(box)
+    lay.setContentsMargins(0, 0, 0, 0)
+    lay.setSpacing(6)
+    for button in buttons:
+        lay.addWidget(button)
+    return box
+
+
 def card_with_rows(rows):
     """A card with "label ... control" lines: buttons on the right, other controls filling the line.
     A row with no control (None) is a single widget across the card."""
@@ -41,7 +53,7 @@ def card_with_rows(rows):
             grid.addWidget(label, n, 0, 1, 2)
             continue
         grid.addWidget(QLabel(label) if isinstance(label, str) else label, n, 0)
-        if isinstance(control, QPushButton):
+        if isinstance(control, QPushButton) or control.property("right"):
             grid.addWidget(control, n, 1, Qt.AlignmentFlag.AlignRight)
         else:
             grid.addWidget(control, n, 1)
@@ -54,6 +66,7 @@ class SettingsDialog(QDialog):
     def __init__(self, parent=None, drives=()):
         super().__init__(parent)
         self.reload = self.add_requested = False  # what the window has to do once this closes
+        self.remove_requested = None  # the cloud to remove, if one was asked for
         self.setWindowTitle(t("settings"))
         self.setMinimumSize(720, 430)
         outer = QVBoxLayout(self)
@@ -83,10 +96,15 @@ class SettingsDialog(QDialog):
     def clouds_page(self, drives):
         rows = []
         for d in drives:
+            buttons = []
             if drivesettings.editable(d):
                 change = styled(QPushButton(t("ds_button")))
                 change.clicked.connect(lambda _checked, d=d: self.edit(d))
-                rows.append((d.name, change))
+                buttons.append(change)
+            remove = styled(QPushButton(t("r_button_offline" if not drivesettings.editable(d) else "r_button_short")), "danger")
+            remove.clicked.connect(lambda _checked, d=d: self.remove(d))
+            buttons.append(remove)
+            rows.append((d.name, buttons_row(buttons)))
         card = card_with_rows(rows) if rows else card_with_rows([(dim(t("settings_no_clouds")), None)])
         add = styled(QPushButton(t("add_cloud")), "primary")
         add.clicked.connect(self.add_cloud)
@@ -125,6 +143,10 @@ class SettingsDialog(QDialog):
     def edit(self, d):
         if drivesettings.edit(d, self):
             self.reload = True
+
+    def remove(self, d):
+        self.remove_requested = d
+        self.accept()  # the window asks how, and does it, once this has closed
 
     def add_cloud(self):
         self.add_requested = True

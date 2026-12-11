@@ -209,6 +209,10 @@ class Window(QWidget):
         changed = accepted and dialog.apply()
         if dialog.add_requested and self.add_cloud():
             return  # adding a cloud reloads everything
+        if dialog.remove_requested:
+            panel = next((p for p in self.panels if p.d.id == dialog.remove_requested.id), None)
+            if panel is not None and panel.remove_cloud():
+                return  # removing it reloads everything when it ends
         if (changed or dialog.reload) and self.on_added:
             self.on_added()  # reload with the new texts or the changed clouds
 

@@ -17,7 +17,7 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
-from . import actions, activity, config, downloads, shortcuts, theme
+from . import actions, activity, config, downloads, filetypes, shortcuts, theme
 from .config import RCLONE_CACHE
 from .i18n import t
 from .util import ago, human_size, is_temporary, rclone_about, sd_show, sh, vfs_dirs
@@ -67,7 +67,7 @@ class MountPanel(RemoveMixin, QWidget):
         self.history = RowList(170)
         b_history = styled(QPushButton(t("clear_history")), "link")
         b_history.clicked.connect(self.clear_history)
-        self.s_history = Section("activity", t("activity"), self.history, b_history)
+        self.s_history = Section("activity", t("activity"), self.history, [b_history, self.errors_button()])
         self.files = RowList(190)
         hint = dim(t("cache_hint"))
         hint.setWordWrap(True)
@@ -96,7 +96,6 @@ class MountPanel(RemoveMixin, QWidget):
         for b in (b_open, self.b_restart, b_web):
             btns.addWidget(b)
         root.addLayout(btns)
-        root.addLayout(self.remove_row())
         root.addStretch(1)  # spare height goes below the buttons, so closed lists leave no gap above them
 
         self.cache_done.connect(self.on_cache)
@@ -147,6 +146,7 @@ class MountPanel(RemoveMixin, QWidget):
             self.bar.setVisible(self.busy)
             self.b_clear_files.setEnabled(not self.busy)
             self.b_restart.setEnabled(not self.busy)
+            self.update_errors()
             self.changed.emit()
         except Exception as e:  # a timer slot: an exception that escapes here would close the whole application
             print("refresh error:", e, file=sys.stderr, flush=True)
@@ -168,10 +168,14 @@ class MountPanel(RemoveMixin, QWidget):
         self.scan_cache()  # something changed, so the list of downloaded files did too
 
     def history_row(self, e):
-        icon, tint = {"downloaded": ("arrow-down", theme.ok()), "uploaded": ("arrow-up", theme.accent()),
-                      "freed": ("cloud", theme.muted()), "restored": ("undo", theme.accent())}[e["kind"]]
-        what = [t("act_" + e["kind"])] + ([human_size(e["size"])] if e["size"] else []) + [ago(e["time"])]
-        return Row(e["name"], " · ".join(what), icon=icon, tint=tint)
+        tint = {"downloaded": theme.ok(), "uploaded": theme.accent(), "freed": theme.muted(),
+                "restored": theme.accent()}[e["kind"]]
+        size = [human_size(e["size"])] if e["size"] else []
+        if e["name"] == self.d.name:  # the whole cache was freed: there is no file to name
+            return Row(t("act_freed_all"), " · ".join([*size, ago(e["time"])]), icon="trash", tint=tint)
+        name = os.path.basename(e["name"].rstrip("/")) or e["name"]
+        what = " · ".join([t("act_" + e["kind"]), *size, ago(e["time"])])
+        return Row(name, what, icon=filetypes.icon_for(name, folder=e["kind"] == "freed"), tint=tint, tip=e["name"])
 
     def summary(self):
         if self.state == "active" and self.transferring and not self.busy:

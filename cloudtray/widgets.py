@@ -7,11 +7,11 @@ import os
 from pathlib import Path
 
 from PyQt6.QtCore import pyqtSignal, QByteArray, QEasingCurve, QEvent, QObject, QRect, QRectF, QSize, Qt, QVariantAnimation
-from PyQt6.QtGui import QColor, QFont, QIcon, QPainter, QPalette, QPixmap
+from PyQt6.QtGui import QColor, QFont, QFontMetrics, QIcon, QPainter, QPalette, QPixmap
 from PyQt6.QtSvg import QSvgRenderer
 from PyQt6.QtWidgets import (
-    QAbstractScrollArea, QApplication, QFrame, QHBoxLayout, QLabel, QProgressBar, QScrollArea, QToolButton, QVBoxLayout,
-    QWidget,
+    QAbstractScrollArea, QApplication, QFrame, QHBoxLayout, QLabel, QProgressBar, QPushButton, QScrollArea, QToolButton,
+    QVBoxLayout, QWidget,
 )
 
 from . import config, theme
@@ -166,6 +166,56 @@ def styled(button, kind="secondary"):
     Fx(button, look_button(kind))
     button.setCursor(Qt.CursorShape.PointingHandCursor)
     return button
+
+
+class BadgeButton(QPushButton):
+    """A button with a small red number after its text, for what has piled up (errors, for example)."""
+    GAP = 8
+
+    def __init__(self, text):
+        super().__init__(text)
+        self.base, self.count = text, 0
+
+    def pill_text(self):
+        return "99+" if self.count > 99 else str(self.count)
+
+    def pill_font(self):
+        font = QFont(self.font())
+        font.setBold(True)
+        font.setPointSizeF(max(7.0, font.pointSizeF() - 1.5))
+        return font
+
+    def pill_width(self):
+        return max(18, QFontMetrics(self.pill_font()).horizontalAdvance(self.pill_text()) + 12)
+
+    def set_count(self, n):
+        if n == self.count:
+            return
+        self.count = n
+        space = self.fontMetrics().horizontalAdvance(" ") or 4
+        # spaces after the text leave room for the number, which is drawn over them
+        self.setText(self.base + " " * (-(-(self.GAP + self.pill_width()) // space)) if n else self.base)
+        self.updateGeometry()
+        self.update()
+
+    def paintEvent(self, event):
+        super().paintEvent(event)
+        if not self.count:
+            return
+        width, height = self.pill_width(), 18
+        total = self.fontMetrics().horizontalAdvance(self.base) + self.GAP + width
+        x = (self.width() - total) / 2 + self.fontMetrics().horizontalAdvance(self.base) + self.GAP
+        box = QRectF(x, (self.height() - height) / 2, width, height)
+        color = QColor(theme.danger())
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(color)
+        painter.drawRoundedRect(box, height / 2, height / 2)
+        painter.setPen(QColor("#1b1b1b") if color.lightness() > 140 else QColor("white"))
+        painter.setFont(self.pill_font())
+        painter.drawText(box, Qt.AlignmentFlag.AlignCenter, self.pill_text())
+        painter.end()
 
 
 def look_card(level, ring, enabled):
@@ -434,9 +484,9 @@ class ElidedLabel(QLabel):
 class Row(QWidget):
     """One line of a list: an optional round icon, a title with a line under it, and a figure on the right."""
 
-    def __init__(self, title, sub="", right="", icon="", tint=None):
+    def __init__(self, title, sub="", right="", icon="", tint=None, tip=""):
         super().__init__()
-        self.title = title
+        self.title, self.icon_name = title, icon
         self.setObjectName("row")
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         Fx(self, look_row)
@@ -455,6 +505,8 @@ class Row(QWidget):
         text.setSpacing(0)
         name = ElidedLabel(title)
         name.setStyleSheet("border: none")
+        if tip:
+            name.setToolTip(tip)
         text.addWidget(name)
         if sub:
             text.addWidget(dim(sub))
@@ -499,7 +551,15 @@ class Section(Card):
     def __init__(self, key, title, body, action=None):
         super().__init__(hover=True)
         self.key, self.title, self.body = key, title, body
-        self.slide = None
+        self.snap = QLabel()  # a picture of the content, which is what moves while the section opens or closes
+        self.snap.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop)
+        self.snap.hide()
+        self.shot, self.full, self.opening = None, 0, False
+        self.slide = QVariantAnimation(self)
+        self.slide.setDuration(SLOW)
+        self.slide.setEasingCurve(QEasingCurve.Type.InOutCubic)
+        self.slide.valueChanged.connect(lambda v: self.snap.setFixedHeight(int(v)))
+        self.slide.finished.connect(self.slid)
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(0)
@@ -519,10 +579,11 @@ class Section(Card):
         self.count.hide()
         bar.addWidget(self.count)
         bar.addStretch(1)
-        if action is not None:
-            bar.addWidget(action)
+        for button in (action if isinstance(action, (list, tuple)) else [] if action is None else [action]):
+            bar.addWidget(button)
         lay.addLayout(bar)
         lay.addWidget(body)
+        lay.addWidget(self.snap)
         self.head.toggled.connect(self.show_body)
         self.head.setChecked(self.saved().get(key, False))
         self.show_body(self.head.isChecked())
@@ -554,32 +615,34 @@ class Section(Card):
                     json.dump(data, f)
             except OSError:
                 pass
-        if self.slide is not None:
-            self.slide.stop()
         if not ANIMATIONS or not self.isVisible():
+            self.slide.stop()
+            self.snap.hide()
             self.body.setVisible(on)
-            self.body.setMaximumHeight(NO_LIMIT)
             self.toggled.emit()
             return
-        start = self.body.height() if self.body.isVisible() else 0
-        if on:  # grows from where it is, to the height its content wants
-            self.body.setMaximumHeight(start)
-            self.body.setVisible(True)
-            end = self.body.sizeHint().height()
+        self.opening = on
+        if self.snap.isVisible():  # changed its mind half way: go the other way from where it is
+            start = self.snap.height()
         else:
-            end = 0
-        self.slide = QVariantAnimation(self)
-        self.slide.setDuration(SLOW)
-        self.slide.setEasingCurve(QEasingCurve.Type.InOutCubic)
+            # Squeezing the real content would make its lists reflow and show scroll bars at every step, so a
+            # picture of it, cut at the height that goes up or down, is what moves.
+            self.body.setVisible(True)
+            self.layout().activate()
+            self.full, self.shot = self.body.height(), self.body.grab()
+            self.body.setVisible(False)
+            self.snap.setPixmap(self.shot)
+            self.snap.setFixedHeight(0 if on else self.full)
+            self.snap.show()
+            start = 0 if on else self.full
+        self.slide.stop()
         self.slide.setStartValue(start)
-        self.slide.setEndValue(end)
-        self.slide.valueChanged.connect(lambda v: self.body.setMaximumHeight(int(v)))
-        self.slide.finished.connect(lambda: self.slid(on))
+        self.slide.setEndValue(self.full if on else 0)
         self.slide.start()
 
-    def slid(self, on):
-        self.body.setVisible(on)
-        self.body.setMaximumHeight(NO_LIMIT)
+    def slid(self):
+        self.snap.hide()
+        self.body.setVisible(self.opening)
         self.toggled.emit()  # the window follows once the movement is over
 
 

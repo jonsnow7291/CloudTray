@@ -64,6 +64,13 @@ pill.show_state("sending", "active", "arrow-up"); assert pill.icon_name == "arro
 for name in ("check", "alert", "pause", "sync", "arrow-up", "arrow-down", "cloud", "x", "undo", "lock"):
     assert not widgets.icon_pixmap(name, 16, "#ff0000").isNull(), name
 
+# ---- a button that carries a number
+badge = widgets.BadgeButton("Errors…"); badge.show(); plain_width = badge.sizeHint().width(); plain = badge.grab().toImage()
+badge.set_count(3); assert badge.text().startswith("Errors…") and badge.text() != "Errors…", "room is left for the number"
+assert badge.sizeHint().width() > plain_width and badge.grab().toImage() != plain, "the number is drawn"
+badge.set_count(150); assert badge.pill_text() == "99+"
+badge.set_count(0); assert badge.text() == "Errors…" and badge.grab().toImage() == plain, "no errors, nothing extra"
+
 # ---- the mounted drive panel
 tmp = config.STATE_DIR
 d = config.Drive(name="Google Drive", remote="gdrive:", mode="mount", local=tmp + "/m", web="https://drive.google.com")
@@ -83,8 +90,25 @@ with mock.patch.object(mountpanel, "sd_show", return_value={"ActiveState": "acti
     panel.on_account({"used": 120e9, "total": 2e12}); assert panel.t_acc.bar.isVisible() and 55 <= panel.t_acc.bar.value() <= 65
     panel.on_account(None); assert panel.t_acc.value.text() == t("offline") and not panel.t_acc.bar.isVisible()
     panel.on_cache(0, []); assert panel.files.titles() == [t("no_cached")] and panel.s_files.count.isHidden()
+    # the rows name the file that changed, with the icon of its type, never the cloud
+    activity.clear(d)
+    for kind, name in (("uploaded", "Proyectos/2026/informe.docx"), ("downloaded", "fotos/viaje.JPG"), ("uploaded", "datos.xyz"),
+                       ("freed", "Proyectos/Archivo"), ("freed", d.name)):
+        activity.record(d, kind, name, 10)
+    panel.history_key = None; panel.show_history()
+    got = {r.title: r.icon_name for r in panel.history.rows}
+    assert got == {"informe.docx": "document", "viaje.JPG": "image", "datos.xyz": "file", "Archivo": "folder",
+                   t("act_freed_all"): "trash"}, got
+    assert d.name not in got, "the name of the cloud is not shown as if it were a file"
+    assert [r for r in panel.history.rows if r.title == "informe.docx"][0].findChildren(widgets.ElidedLabel)[0].toolTip() == "Proyectos/2026/informe.docx"
     clear = [b for b in panel.findChildren(QPushButton) if b.text() == t("clear_history")][0]
     clear.click(); assert panel.history.titles() == [t("no_activity")] and panel.s_history.count.isHidden()
+    # the errors button says how many there have been, so nobody has to open it
+    assert panel.error_buttons[0].count == 0 and panel.error_buttons[0].toolTip() == ""
+    with open(d.log, "w") as f:
+        f.write("2026/12/10 10:00:00 ERROR : a: Failed to copy: permission denied\n2026/12/10 10:01:00 ERROR : b: Failed to copy: error 404\n")
+    panel.refresh()
+    assert panel.error_buttons[0].count == 2 and "2" in panel.error_buttons[0].toolTip(), panel.error_buttons[0].count
     # a failure while refreshing is shown to the user, not only printed
     with mock.patch.object(mountpanel, "sd_show", side_effect=RuntimeError("boom")):
         panel.refresh()
@@ -129,10 +153,19 @@ add = [b for b in dialog.findChildren(QPushButton) if b.text() == t("add_cloud")
 assert dialog.menu.count() == 4 and dialog.pages.count() == 4
 dialog.menu.setCurrentRow(2); assert dialog.pages.currentIndex() == 2, "the sidebar chooses the page"
 assert dialog.apply() in (True, False)
+removers = [b for b in dialog.findChildren(QPushButton) if b.text() in (t("r_button_short"), t("r_button_offline"))]
+assert [b.text() for b in removers] == [t("r_button_short"), t("r_button_short"), t("r_button_offline")], "every cloud can be removed here"
+removers[1].click(); assert dialog.remove_requested.id == sd.id and dialog.result() == dialog.DialogCode.Accepted
+dialog = settings.SettingsDialog(None, [d, sd])
+add = [b for b in dialog.findChildren(QPushButton) if b.text() == t("add_cloud")][0]
 add.click(); assert dialog.add_requested and dialog.result() == dialog.DialogCode.Accepted
 for page in (panel, sp):
     shown = [b.text() for b in page.findChildren(QPushButton)]
     assert t("ds_button") not in shown, "the panel no longer carries a Settings link"
+    assert t("r_button") not in shown and t("r_button_offline") not in shown, "nor a Remove button: that is in the settings"
+head_buttons = [b.text().strip() for b in panel.s_history.findChildren(QPushButton)]  # the number leaves room after the text
+assert head_buttons == [t("clear_history"), t("er_button")], "errors sit next to the history button: " + str(head_buttons)
+assert t("er_button") in [b.text().strip() for b in sp.changes_section.findChildren(QPushButton)]
 
 # ---- the whole window
 with mock.patch.object(mountpanel, "sd_show", return_value={}), mock.patch.object(syncpanel, "sd_show", return_value={}), \
@@ -149,6 +182,25 @@ with mock.patch.object(mountpanel, "sd_show", return_value={}), mock.patch.objec
     for s in win.panels[0].sections: s.head.setChecked(False)
     app.processEvents(); app.processEvents()
     assert win.height() < opened and abs(win.height() - before) < 4, "closing them gives the room back"
+# ---- the window carries out what the settings asked for
+from PyQt6.QtWidgets import QDialog
+asked = []
+class Stub:
+    DialogCode = QDialog.DialogCode
+    again = False
+    def __init__(self, parent, drives): self.remove_requested, self.add_requested, self.reload = sd, False, Stub.again
+    def exec(self): return QDialog.DialogCode.Accepted
+    def apply(self): return False
+reloaded = []
+win.on_added = lambda: reloaded.append(1)
+win.panels[1].remove_cloud = lambda: asked.append("remove") or True
+with mock.patch.object(window, "SettingsDialog", Stub): win.open_settings()
+assert asked == ["remove"] and not reloaded, "a removal that starts reloads by itself when it ends"
+win.panels[1].remove_cloud = lambda: asked.append("cancelled") or False
+Stub.again = True
+with mock.patch.object(window, "SettingsDialog", Stub): win.open_settings()
+assert asked[-1] == "cancelled" and reloaded, "a cancelled removal still reloads for what else changed"
+
 # ---- buttons answer to the pointer, the press, the keyboard and being disabled
 for kind in ("primary", "secondary", "link", "danger"):
     button = widgets.styled(QPushButton("Go"), kind); button.show()
@@ -180,12 +232,16 @@ slide_body = QWidget(); slide_body.setFixedHeight(120)
 slider = widgets.Section("slide", "Slide", slide_body); host = QWidget(); QVBoxLayout(host).addWidget(slider); host.show(); app.processEvents()
 heard = []; slider.toggled.connect(lambda: heard.append(1))
 slider.head.setChecked(True)
-assert slide_body.isVisible() and slide_body.maximumHeight() < 120, "it is still growing right after the click"
-assert wait_for(lambda: heard and slide_body.maximumHeight() == widgets.NO_LIMIT) and slide_body.isVisible() and len(heard) == 1
+assert slider.snap.isVisible() and slider.snap.height() < 120 and not slide_body.isVisible(), "a picture grows; the real list is not squeezed"
+assert wait_for(lambda: heard and slide_body.isVisible()) and not slider.snap.isVisible() and len(heard) == 1
+assert slide_body.height() == 120, "the real content is back at its own size"
 slider.head.setChecked(False)
-assert wait_for(lambda: len(heard) == 2) and not slide_body.isVisible(), "closed at the end"
-slider.head.setChecked(True); slider.head.setChecked(False)   # changing its mind half way
-assert wait_for(lambda: not slide_body.isVisible() and slide_body.maximumHeight() == widgets.NO_LIMIT)
+assert slider.snap.isVisible() and not slide_body.isVisible() and slider.snap.height() > 60, "it shrinks from its full height"
+assert wait_for(lambda: len(heard) == 2) and not slide_body.isVisible() and not slider.snap.isVisible(), "closed at the end"
+slider.head.setChecked(True); QTest.qWait(60); slider.head.setChecked(False)   # changing its mind half way
+assert wait_for(lambda: not slide_body.isVisible() and not slider.snap.isVisible() and len(heard) >= 3)
+slider.head.setChecked(True)
+assert wait_for(lambda: slide_body.isVisible() and not slider.snap.isVisible()) and slide_body.height() == 120
 fill = widgets.StatTile("fill"); fill.show(); app.processEvents()
 fill.set("half", 0.5); assert fill.bar.value() < 500
 assert wait_for(lambda: fill.bar.value() == 500), "the bar fills up to its figure"

@@ -80,6 +80,26 @@ def problems(log, limit=40):
     return sorted(found.values(), reverse=True)[:limit]
 
 
+_counted = {}
+
+
+def count(log):
+    """How many problems `problems()` finds for a log, without reading the files again if they did not change."""
+    stamp = []
+    for path in filter(None, (log, _actions_log())):
+        try:
+            info = os.stat(path)
+            stamp.append((path, info.st_mtime_ns, info.st_size))
+        except OSError:
+            stamp.append((path, 0, 0))
+    cached = _counted.get(log)
+    if cached and cached[0] == stamp:
+        return cached[1]
+    total = len(problems(log, limit=10 ** 6))
+    _counted[log] = (stamp, total)
+    return total
+
+
 def redact(text):
     """Make a technical message safer to paste in a public report."""
     text = text.replace(config.HOME, "~")
