@@ -5,8 +5,9 @@ import socketserver
 import tempfile
 import threading
 import unittest
+from unittest import mock
 
-from cloudtray import config, downloads
+from cloudtray import config, downloads, i18n, util
 
 
 def row(name, size, pct, speed=1_000_000, eta=5):
@@ -35,8 +36,8 @@ class NotifyTrackerTests(unittest.TestCase):
 
 class DescribeTests(unittest.TestCase):
     def test_text(self):
-        os.environ["LANG"] = "en_US.UTF-8"
-        text = downloads.describe(row("x", 25_000_000, 40, speed=4_000_000, eta=3))
+        with mock.patch.object(util, "language", return_value="en"), mock.patch.object(i18n, "_TABLE", i18n.EN):
+            text = downloads.describe(row("x", 25_000_000, 40, speed=4_000_000, eta=3))
         self.assertIn("10.0 MB / 25.0 MB", text)
         self.assertIn("4.0 MB/s", text)
 

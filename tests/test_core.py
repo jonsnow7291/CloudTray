@@ -1,6 +1,7 @@
 import os
 import tempfile
 import unittest
+from unittest import mock
 
 from cloudtray import config, units, util
 
@@ -15,10 +16,12 @@ class SizeTests(unittest.TestCase):
             config.parse_size("lots")
 
     def test_human_size(self):
-        os.environ["LANG"] = "en_US.UTF-8"
-        self.assertEqual(util.human_size(0), "0 B")
-        self.assertEqual(util.human_size(1500), "1.5 KB")
-        self.assertEqual(util.human_size(12_900_000_000), "12.9 GB")
+        with mock.patch.object(util, "language", return_value="en"):  # not the language chosen in this user's settings
+            self.assertEqual(util.human_size(0), "0 B")
+            self.assertEqual(util.human_size(1500), "1.5 KB")
+            self.assertEqual(util.human_size(12_900_000_000), "12.9 GB")
+        with mock.patch.object(util, "language", return_value="es"):
+            self.assertEqual(util.human_size(1500), "1,5 KB")
 
 
 class FilterTests(unittest.TestCase):
