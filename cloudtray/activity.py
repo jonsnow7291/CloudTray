@@ -40,20 +40,27 @@ def clear(drive):
         pass
 
 
-def recent(drive, limit=10):
-    """Newest first, one ready-to-show line per event."""
+def entries(drive, limit=10):
+    """Newest first: [{"time", "kind", "name", "size"}] without the temporary files and the damaged lines."""
     out = []
     for line in reversed(_read(drive)):
         try:
             e = json.loads(line)
-            if is_temporary(e.get("name", "")):
+            if is_temporary(e.get("name", "")) or e["kind"] not in MARKS:
                 continue
-            when = time.strftime("%d/%m %H:%M", time.localtime(e["time"]))
-            text = f"{MARKS[e['kind']]} {t('act_' + e['kind'])}: {e['name']}"
-        except (ValueError, KeyError):
+            out.append({"time": float(e["time"]), "kind": e["kind"], "name": e["name"], "size": e.get("size") or 0})
+        except (ValueError, KeyError, TypeError):
             continue
-        size = f" · {human_size(e['size'])}" if e.get("size") else ""
-        out.append(f"{text}{size} · {when}")
         if len(out) == limit:
             break
+    return out
+
+
+def recent(drive, limit=10):
+    """Newest first, one ready-to-show line per event."""
+    out = []
+    for e in entries(drive, limit):
+        when = time.strftime("%d/%m %H:%M", time.localtime(e["time"]))
+        size = f" · {human_size(e['size'])}" if e["size"] else ""
+        out.append(f"{MARKS[e['kind']]} {t('act_' + e['kind'])}: {e['name']}{size} · {when}")
     return out

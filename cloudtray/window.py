@@ -1,0 +1,394 @@
+"""Main window, tray icon and entry point of the application."""
+import os
+import sys
+
+from PyQt6.QtCore import QProcess, Qt, QTimer
+from PyQt6.QtGui import QAction, QIcon
+from PyQt6.QtWidgets import (
+    QApplication,
+    QHBoxLayout,
+    QLabel,
+    QMenu,
+    QPushButton,
+    QScrollArea,
+    QStackedWidget,
+    QSystemTrayIcon,
+    QTabWidget,
+    QToolButton,
+    QVBoxLayout,
+    QWidget,
+)
+
+from . import actions, config, errors, health, ipc, offline, pause, welcome
+from .autosplit import AutoSplit
+from .backupview import BackupView
+from .errorsview import ErrorsDialog
+from .i18n import t
+from .offlineview import OfflineView
+from .settings import SettingsDialog
+from .trashview import TrashView
+from .util import ago, sh
+from .welcome import WelcomeView
+from .mountpanel import MountPanel
+from .syncpanel import SyncPanel
+from .widgets import asset_icon, badge, scrollable, Section
+
+
+FIRST_CLOUD = "CLOUDTRAY_FIRST_CLOUD"
+
+
+REOPEN = "CLOUDTRAY_REOPEN"  # set across a reload when the panel was open
+
+
+class ProblemBanner(QWidget):
+    """Red box on top of a panel while a drive needs attention, with a button to log in again."""
+
+    def __init__(self, panel):
+        super().__init__()
+        self.panel, self.d, self.process = panel, panel.d, None
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(0, 0, 0, 0)
+        self.text = QLabel()
+        self.text.setWordWrap(True)
+        self.text.setStyleSheet("background: #b3261e; color: white; padding: 8px; border-radius: 6px")
+        self.button = QPushButton(t("reconnect"))
+        self.button.clicked.connect(self.reconnect)
+        lay.addWidget(self.text)
+        lay.addWidget(self.button)
+        more = QPushButton(t("er_see"))
+        more.setFlat(True)
+        more.clicked.connect(lambda: ErrorsDialog(self.d, self).exec())
+        lay.addWidget(more)
+        self.hide()
+
+    def check(self):
+        try:
+            problem, notify, last_ok = health.check(self.d)
+        except Exception as e:  # a timer slot: see the refresh handlers
+            print("health error:", e, file=sys.stderr, flush=True)
+            self.panel.status.setToolTip(str(e))
+            return
+        self.panel.problem = problem
+        if problem:
+            key = "p_auth" if problem == "auth" else "p_stalled"
+            message = t(key, name=self.d.name, since=ago(int(last_ok)))
+            reason = errors.last_problem(self.d.log) if problem == "stalled" else ""
+            if reason:
+                message += " " + reason
+            fixable = problem == "auth" and health.can_reconnect(self.d)
+            if problem == "auth" and not fixable:
+                message += " " + t("p_manual", remote=self.d.base_remote)
+            self.text.setText(message)
+            self.button.setVisible(fixable)
+            if notify:
+                actions.notify(self.d.name, message, critical=True)
+        self.setVisible(bool(problem))
+        self.panel.changed.emit()
+
+    def reconnect(self):
+        self.button.setEnabled(False)
+        self.text.setText(t("p_browser"))
+        self.process = p = QProcess(self)
+
+        def done(code, _status):
+            self.button.setEnabled(True)
+            if code == 0:
+                unit = self.d.mount_unit if self.d.mode == "mount" else self.d.sync_unit
+                sh("systemctl", "--user", "reset-failed", unit)
+                QProcess.startDetached("systemctl", ["--user", "restart", "--no-block", unit])
+                self.text.setText(t("p_reconnected"))
+                QTimer.singleShot(8000, self.check)
+            else:
+                self.text.setText(t("p_reconnect_failed", remote=self.d.base_remote))
+
+        p.finished.connect(done)
+        p.start("rclone", ["config", "reconnect", self.d.base_remote, "--auto-confirm"])
+        QTimer.singleShot(300_000, p.kill)  # the browser login was abandoned
+
+
+class Switcher(QWidget):
+    """Equal-width buttons that choose which page is shown (a segmented control)."""
+
+    STYLE = """
+        QPushButton[segment="true"] { padding: 7px; border: 1px solid palette(mid); background: palette(button); }
+        QPushButton[segment="true"]:checked { background: palette(highlight); color: palette(highlighted-text);
+                              border-color: palette(highlight); font-weight: bold; }
+        QPushButton[segment="true"]#first { border-top-left-radius: 6px; border-bottom-left-radius: 6px; }
+        QPushButton[segment="true"]#last { border-top-right-radius: 6px; border-bottom-right-radius: 6px; }
+    """
+
+    def __init__(self, pages):
+        super().__init__()
+        lay = QVBoxLayout(self)
+        row = QHBoxLayout()
+        row.setSpacing(0)
+        self.stack = QStackedWidget()
+        self.buttons = []
+        for i, (label, page) in enumerate(pages):
+            button = QPushButton(label)
+            button.setProperty("segment", True)
+            button.setCheckable(True)
+            button.setAutoExclusive(True)
+            button.setObjectName("first" if i == 0 else "last" if i == len(pages) - 1 else "middle")
+            button.clicked.connect(lambda _checked, n=i: self.setCurrentIndex(n))
+            row.addWidget(button, 1)
+            self.buttons.append(button)
+            self.stack.addWidget(page)
+        self.setStyleSheet(self.STYLE)
+        lay.addLayout(row)
+        lay.addWidget(self.stack)
+        self.setCurrentIndex(0)
+
+    def setCurrentIndex(self, i):
+        self.buttons[i].setChecked(True)
+        self.stack.setCurrentIndex(i)
+
+
+class Window(QWidget):
+    def __init__(self, drives, tray, on_added=None):
+        super().__init__()
+        self.tray, self.on_added = tray, on_added
+        self.setWindowTitle("CloudTray")
+        self.setWindowIcon(asset_icon("cloudtray.svg"))
+        self.setMinimumWidth(480)
+        lay = QVBoxLayout(self)
+        self.panels = []
+        self.tabs = None
+        if drives:
+            self.tabs = QTabWidget()
+            lay.addWidget(self.tabs)
+            for d in drives:
+                panel = (MountPanel if d.mode == "mount" else SyncPanel)(d, tray)
+                panel.problem = None
+                panel.changed.connect(self.update_tray)
+                for section in panel.findChildren(Section):  # the window follows what is opened or closed
+                    section.toggled.connect(lambda: QTimer.singleShot(0, self.fit_screen))
+                self.panels.append(panel)
+                banner = ProblemBanner(panel)
+                panel.layout().insertWidget(1, banner)
+                timer = QTimer(banner)
+                timer.timeout.connect(banner.check)
+                timer.start(60_000)
+                QTimer.singleShot(5000, banner.check)
+            self.tabs.setCornerWidget(self.gear_button(), Qt.Corner.TopRightCorner)
+            self.add_tabs(drives)
+            self.tabs.addTab(scrollable(BackupView(drives)), QIcon.fromTheme("document-save"), t("tab_backups"))
+        else:
+            self.setMinimumHeight(420)
+            top = QHBoxLayout()
+            top.addStretch(1)
+            top.addWidget(self.gear_button())  # the language can be chosen from the very start
+            lay.addLayout(top)
+            lay.addWidget(WelcomeView(self.add_cloud))
+        if drives:
+            row = QHBoxLayout()
+            row.addStretch(1)
+            add = QPushButton(t("add_cloud"))
+            add.clicked.connect(self.add_cloud)
+            row.addWidget(add)
+            lay.addLayout(row)
+        self.update_tray()
+
+    def gear_button(self):
+        gear = QToolButton()
+        gear.setIcon(QIcon.fromTheme("configure", asset_icon("gear.svg")))
+        gear.setToolTip(t("settings"))
+        gear.setAutoRaise(True)
+        gear.clicked.connect(self.open_settings)
+        return gear
+
+    def open_settings(self):
+        dialog = SettingsDialog(self)
+        if dialog.exec() == SettingsDialog.DialogCode.Accepted and dialog.apply() and self.on_added:
+            self.on_added()  # reload with the new texts
+
+    def add_cloud(self):
+        from .wizard import SetupWizard
+        wiz = SetupWizard(self)
+        first = not self.panels
+        if wiz.exec() == SetupWizard.DialogCode.Accepted and self.on_added:
+            if first:
+                os.environ[FIRST_CLOUD] = "1"  # explain the next steps once the panel reloads
+            self.on_added()
+
+    def add_tabs(self, drives):
+        """One tab per cloud. Offline folders go inside their cloud, in a second sub-tab."""
+        self.places = {}  # drive id -> function that brings its panel to the front
+        copies = {}
+        for panel in self.panels:
+            parent = offline.parent_of(panel.d, drives)
+            if parent:
+                copies.setdefault(parent.id, []).append(panel)
+        for panel in self.panels:
+            if offline.parent_of(panel.d, drives):
+                continue
+            page, inner, view = panel, None, None
+            mine = copies.get(panel.d.id, [])
+            views = []
+            if mine:
+                for copy in mine:
+                    copy.set_compact()
+                view = OfflineView(mine, panel.d)
+                views.append((t("tab_offline", n=len(mine)), view))
+            if panel.d.mode == "mount" and "drive.google" in panel.d.web:
+                views.append((t("tab_trash"), TrashView(panel.d)))
+            if views:
+                page = inner = Switcher([(t("tab_on_demand"), panel), *views])
+            index = self.tabs.addTab(scrollable(page), QIcon(badge(panel.d.name, 18)), panel.d.name)
+            self.places[panel.d.id] = lambda i=index, w=inner: (self.tabs.setCurrentIndex(i),
+                                                                w and w.setCurrentIndex(0))
+            for n, copy in enumerate(mine):
+                self.places[copy.d.id] = lambda i=index, w=inner, n=n, v=view: (
+                    self.tabs.setCurrentIndex(i), w.setCurrentIndex(1), v.show_copy(n))
+
+    def page(self):
+        page = self.tabs.currentWidget()
+        return page.widget() if isinstance(page, QScrollArea) else page
+
+    def fit_screen(self):
+        """As tall as the content needs, but never taller than the screen."""
+        screen = self.screen()
+        if screen is None or not self.tabs:
+            return
+        wanted = max((self.tabs.widget(i).widget().sizeHint().height() for i in range(self.tabs.count())
+                      if isinstance(self.tabs.widget(i), QScrollArea)), default=500)
+        room = screen.availableGeometry().height() - 60
+        self.resize(max(self.width(), self.minimumSizeHint().width()), min(wanted + 110, room))
+
+    def place(self):
+        """Which tab and view are open, as "tab:view", to come back to them after a reload."""
+        if not self.tabs:
+            return "0:0"
+        page = Window.page(self)
+        view = page.stack.currentIndex() if isinstance(page, Switcher) else 0
+        return f"{self.tabs.currentIndex()}:{view}"
+
+    def go_to(self, place):
+        try:
+            tab, view = (int(n) for n in place.split(":"))
+        except ValueError:
+            return
+        if not self.tabs or not 0 <= tab < self.tabs.count():
+            return
+        self.tabs.setCurrentIndex(tab)
+        page = Window.page(self)
+        if isinstance(page, Switcher) and 0 <= view < len(page.buttons):  # the view may be gone
+            page.setCurrentIndex(view)
+
+    def focus_drive(self, ident):
+        if self.tabs and ident in self.places:
+            self.places[ident]()
+
+    def update_tray(self):
+        states = [p.state for p in self.panels]
+        if any(p.problem for p in self.panels):
+            self.tray.setIcon(QIcon.fromTheme("dialog-error", asset_icon("cloudtray-symbolic.svg")))
+        elif "active" in states:
+            self.tray.setIcon(QIcon.fromTheme("emblem-synchronizing", asset_icon("cloudtray-symbolic.svg")))
+        elif "error" in states:
+            self.tray.setIcon(QIcon.fromTheme("dialog-warning", asset_icon("cloudtray-symbolic.svg")))
+        elif states and all(s == "paused" for s in states):
+            self.tray.setIcon(QIcon.fromTheme("media-playback-pause", asset_icon("cloudtray-symbolic.svg")))
+        else:
+            self.tray.setIcon(asset_icon("cloudtray-symbolic.svg"))
+        self.tray.setToolTip("\n".join(f"{p.d.name}: {t('tip_attention') if p.problem else p.summary()}" for p in self.panels) or "CloudTray")
+
+    def closeEvent(self, ev):
+        ev.ignore()
+        self.hide()
+
+
+def main():
+    if ipc.send("show"):
+        return 0  # already running: it brings its window to the front
+    app = QApplication(sys.argv)
+    app.setQuitOnLastWindowClosed(False)
+    app.setApplicationName("CloudTray")
+    app.setDesktopFileName("cloudtray")
+    app.setWindowIcon(asset_icon("cloudtray.svg"))
+    try:
+        from . import integration
+        integration.write_overlay_map(config.load())
+    except OSError:
+        pass
+    listener = ipc.Listener()
+    tray = QSystemTrayIcon(asset_icon("cloudtray-symbolic.svg"))
+
+    def restart():
+        if win.isVisible():  # adding or removing a cloud must not make the panel vanish
+            os.environ[REOPEN] = win.place()
+        listener.server.close()
+        tray.hide()
+        os.execv(sys.executable, [sys.executable, "-m", "cloudtray"])
+
+    win = Window(config.load(), tray, on_added=restart)
+    drives = config.load()
+    AutoSplit([(m.local, m.local + "-offline") for m in drives
+               if any(offline.parent_of(c, drives) is m for c in drives)], parent=win)
+
+    def show(ident=None):
+        for p in win.panels:
+            p.refresh()
+            for fn in ("scan_local", "scan_cache"):
+                if hasattr(p, fn):
+                    getattr(p, fn)()
+        if ident:
+            win.focus_drive(ident)
+        if not win.isVisible():
+            win.fit_screen()
+        win.show()
+        win.raise_()
+        win.activateWindow()
+
+    listener.received.connect(lambda msg: restart() if msg == "reload"
+                              else show(msg.split(":", 1)[1] if msg.startswith("show:") else None))
+
+    menu = QMenu()
+    entries = [(t("show_panel"), lambda: show()), (t("sync_all"), lambda: [p.sync_now() for p in win.panels]),
+               (t("add_cloud"), lambda: (show(), win.add_cloud()))]
+    for label, fn in entries:
+        a = QAction(label)
+        a.triggered.connect(fn)
+        menu.addAction(a)
+    pausing = QAction(t("pause_all"))
+    pausing.setCheckable(True)
+    pausing.setChecked(pause.is_paused())
+
+    def set_paused(on):
+        (pause.pause_all if on else pause.resume_all)()
+        for panel in win.panels:
+            panel.refresh()
+
+    pausing.toggled.connect(set_paused)
+    menu.addAction(pausing)
+    if pause.is_paused():
+        pause.pause_all()  # after a restart the timers come back on their own: keep them paused
+    menu.addSeparator()
+    for p in win.panels:
+        a = QAction(t("open_named", name=p.d.name))
+        a.triggered.connect(p.open_folder)
+        menu.addAction(a)
+    menu.addSeparator()
+    for p in win.panels:
+        a = QAction(t("log_named", name=p.d.name))
+        a.triggered.connect(p.open_log)
+        menu.addAction(a)
+    menu.addSeparator()
+    quit_action = QAction(t("quit"))
+    quit_action.triggered.connect(app.quit)
+    menu.addAction(quit_action)
+    tray.setContextMenu(menu)
+    tray.activated.connect(
+        lambda reason: (win.hide() if win.isVisible() else show())
+        if reason == QSystemTrayIcon.ActivationReason.Trigger else None)
+    tray.show()
+    place = os.environ.pop(REOPEN, None)
+    if place:
+        show()
+        win.go_to(place)
+    elif welcome.first_launch_pending():
+        show()  # right after installing, an icon next to the clock alone looks like nothing happened
+    if os.environ.pop(FIRST_CLOUD, None) and win.panels:
+        show()
+        welcome.next_steps(win.panels[0].d, win)
+    return app.exec()
