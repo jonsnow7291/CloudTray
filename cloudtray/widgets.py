@@ -6,11 +6,12 @@ import json
 import os
 from pathlib import Path
 
-from PyQt6.QtCore import pyqtSignal, QByteArray, QEasingCurve, QEvent, QObject, QRect, QRectF, QSize, Qt, QVariantAnimation
+from PyQt6.QtCore import (pyqtSignal, QByteArray, QEasingCurve, QEvent, QObject, QRect, QRectF, QSize, Qt, QTimer,
+                          QVariantAnimation)
 from PyQt6.QtGui import QColor, QFont, QFontMetrics, QIcon, QPainter, QPalette, QPixmap
 from PyQt6.QtSvg import QSvgRenderer
 from PyQt6.QtWidgets import (
-    QAbstractScrollArea, QApplication, QFrame, QHBoxLayout, QLabel, QProgressBar, QPushButton, QScrollArea, QToolButton,
+    QApplication, QFrame, QHBoxLayout, QLabel, QProgressBar, QPushButton, QScrollArea, QToolButton,
     QVBoxLayout, QWidget,
 )
 
@@ -524,7 +525,6 @@ class RowList(QScrollArea):
         self.setWidgetResizable(True)
         self.setFrameShape(QFrame.Shape.NoFrame)
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        self.setSizeAdjustPolicy(QAbstractScrollArea.SizeAdjustPolicy.AdjustToContents)
         self.setMaximumHeight(max_height)
         self.setStyleSheet("QScrollArea { background: transparent; border: none; } "
                            "QScrollArea > QWidget > QWidget { background: transparent; }")
@@ -534,11 +534,24 @@ class RowList(QScrollArea):
         self.box.setSpacing(0)
         self.setWidget(inner)
 
+    def wanted_height(self):
+        """As tall as its rows, up to the limit: Qt's own adjust-to-contents answers 0 here, so it is worked out."""
+        return min(self.widget().sizeHint().height() + 2 * self.frameWidth(), self.maximumHeight())
+
+    def sizeHint(self):
+        return QSize(self.widget().sizeHint().width(), self.wanted_height())
+
+    def minimumSizeHint(self):
+        return QSize(0, self.wanted_height())  # no scroll bar until the limit is reached
+
     def set_rows(self, rows):
         clear_layout(self.box)
         self.rows = list(rows)
         for row in self.rows:
             self.box.addWidget(row)
+        # rows that arrive after the list is on screen change how tall it wants to be; its parent has to hear it
+        self.updateGeometry()
+        QTimer.singleShot(0, self.updateGeometry)
 
     def titles(self):
         return [r.title for r in self.rows]

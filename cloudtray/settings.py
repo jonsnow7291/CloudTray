@@ -1,13 +1,13 @@
 """Preferences of the application, behind the gear button of the panel: categories on the left, options on the right."""
-from PyQt6.QtCore import Qt
-from PyQt6.QtGui import QIcon
-from PyQt6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, QGridLayout, QHBoxLayout, QLabel,
+from PyQt6.QtCore import Qt, QTimer, QUrl
+from PyQt6.QtGui import QDesktopServices, QIcon
+from PyQt6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QGridLayout, QHBoxLayout, QLabel,
                              QListWidget, QListWidgetItem, QPushButton, QStackedWidget, QVBoxLayout, QWidget)
 
-from . import __version__, autosplit, config, drivesettings, pause
+from . import URL, __version__, autosplit, config, drivesettings, pause, sysinfo
 from .i18n import choose_language, chosen_language, t
 from .legend import LegendDialog
-from .widgets import Card, dim, styled
+from .widgets import Card, asset_icon, dim, scrollable, styled
 
 SIDEBAR = ("QListWidget { background: transparent; border: none; outline: none; } "
            "QListWidget::item { padding: 9px 12px; border-radius: 8px; margin: 1px 0; } "
@@ -82,7 +82,7 @@ class SettingsDialog(QDialog):
                                      (t("settings_about"), "help-about", self.about_page())):
             self.menu.addItem(QListWidgetItem(QIcon.fromTheme(icon), title))
             self.pages.addWidget(content)
-        self.menu.currentRowChanged.connect(self.pages.setCurrentIndex)
+        self.menu.currentRowChanged.connect(self.show_page)
         self.menu.setCurrentRow(0)
         body.addWidget(self.menu)
         body.addWidget(self.pages, 1)
@@ -136,9 +136,80 @@ class SettingsDialog(QDialog):
         return page(t("settings_dolphin"), card_with_rows([(self.split, None), (t("legend_title"), icons)]))
 
     def about_page(self):
+        head = Card()
+        top = QHBoxLayout(head)
+        top.setContentsMargins(16, 16, 16, 16)
+        top.setSpacing(16)
+        logo = QLabel()
+        logo.setPixmap(asset_icon("cloudtray.svg").pixmap(64, 64))
+        top.addWidget(logo, 0, Qt.AlignmentFlag.AlignTop)
+        text = QVBoxLayout()
+        text.setSpacing(2)
+        text.addWidget(QLabel("<b style='font-size:16pt'>CloudTray</b>"))
         version = QLabel(t("version_line", version=__version__))
         version.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-        return page(t("settings_about"), card_with_rows([("CloudTray", version)]))
+        text.addWidget(version)
+        tagline = dim(t("ab_tagline"))
+        tagline.setWordWrap(True)
+        text.addWidget(tagline)
+        top.addLayout(text, 1)
+
+        def link(label, url, button=None):
+            open_ = styled(QPushButton(button or t("ab_open")))
+            open_.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(url)))
+            return (label, open_)
+
+        links = card_with_rows([link(t("ab_project"), URL), link(t("ab_issues"), f"{URL}/issues"),
+                                link(t("ab_star"), URL), link(t("ab_view_license"), f"{URL}/blob/main/LICENSE")])
+
+        system = Card()
+        box = QVBoxLayout(system)
+        box.setContentsMargins(16, 14, 16, 14)
+        box.setSpacing(10)
+        box.addWidget(QLabel(f"<b>{t('ab_system')}</b>"))
+        self.system = QGridLayout()
+        self.system.setHorizontalSpacing(16)
+        self.system.setVerticalSpacing(4)
+        self.system.setColumnStretch(1, 1)
+        box.addLayout(self.system)
+        self.copy_info = styled(QPushButton(t("ab_copy")))
+        self.copy_info.clicked.connect(self.copy_system)
+        box.addWidget(self.copy_info, 0, Qt.AlignmentFlag.AlignRight)
+        self.system_rows = []
+
+        made = QLabel(f"<b>{t('ab_made_with')}</b><br>"
+                      f"<a href='https://rclone.org'>rclone</a> · {t('ab_rclone')}<br>"
+                      f"<a href='https://www.riverbankcomputing.com/software/pyqt/'>Qt / PyQt6</a> · {t('ab_qt')}<br>"
+                      f"<a href='https://simpleicons.org'>Simple Icons</a> · {t('ab_icons')}")
+        made.setOpenExternalLinks(True)
+        made.setWordWrap(True)
+        legal = dim(f"{t('ab_license_text')} {t('ab_disclaimer')}")
+        legal.setWordWrap(True)
+        credits = card_with_rows([(made, None), (legal, None)])
+
+        content = page(t("settings_about"), head, links, system, credits)
+        return scrollable(content)
+
+    def fill_system(self):
+        """Read the versions the first time the About page is looked at (asking rclone takes a moment)."""
+        if not self.system_rows:
+            self.system_rows = sysinfo.rows()
+            for n, (label, value) in enumerate(self.system_rows):
+                shown = QLabel(value)
+                shown.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+                self.system.addWidget(dim(label), n, 0)
+                self.system.addWidget(shown, n, 1)
+
+    def copy_system(self):
+        self.fill_system()
+        QApplication.clipboard().setText(sysinfo.text(self.system_rows))
+        self.copy_info.setText(t("ab_copied"))
+        QTimer.singleShot(1500, lambda: self.copy_info.setText(t("ab_copy")))
+
+    def show_page(self, index):
+        self.pages.setCurrentIndex(index)
+        if index == 3:
+            self.fill_system()
 
     def edit(self, d):
         if drivesettings.edit(d, self):

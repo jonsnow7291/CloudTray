@@ -12,7 +12,7 @@ from PyQt6.QtCore import QEvent, Qt
 from PyQt6.QtGui import QFocusEvent
 from PyQt6.QtTest import QTest
 from PyQt6.QtGui import QColor, QPalette
-from PyQt6.QtWidgets import QApplication, QPushButton, QSystemTrayIcon, QVBoxLayout, QWidget
+from PyQt6.QtWidgets import QApplication, QLabel, QPushButton, QSystemTrayIcon, QVBoxLayout, QWidget
 app = QApplication([])
 from cloudtray import activity, config, i18n, mountpanel, syncpanel, theme, widgets, window
 from cloudtray.i18n import t
@@ -182,6 +182,26 @@ with mock.patch.object(mountpanel, "sd_show", return_value={}), mock.patch.objec
     for s in win.panels[0].sections: s.head.setChecked(False)
     app.processEvents(); app.processEvents()
     assert win.height() < opened and abs(win.height() - before) < 4, "closing them gives the room back"
+# ---- the About page is complete
+from PyQt6.QtWidgets import QApplication as App
+import cloudtray
+about = settings.SettingsDialog(None, [])
+assert not about.system_rows, "the versions are asked for only when the page is looked at"
+about.menu.setCurrentRow(3)
+shown = dict(about.system_rows)
+assert shown["CloudTray"] == cloudtray.__version__ and {"rclone", "Python", "Interface", "System", "Desktop"} <= set(shown)
+opened = []
+with mock.patch.object(settings.QDesktopServices, "openUrl", side_effect=lambda url: opened.append(url.toString())):
+    links = [b for b in about.findChildren(QPushButton) if b.text() == t("ab_open")]
+    assert len(links) == 4, "project, issues, star and license"
+    for b in links: b.click()
+assert opened[0] == cloudtray.URL and opened[1].endswith("/issues") and opened[3].endswith("/LICENSE"), opened
+about.copy_info.click()
+copied = App.clipboard().text()
+assert copied.startswith("CloudTray: ") and "Python: " in copied and config.HOME not in copied, copied
+assert about.copy_info.text() == t("ab_copied"), "it says it did"
+assert any(t("ab_disclaimer") in l.text() for l in about.findChildren(QLabel)), "the independence notice is there"
+
 # ---- the window carries out what the settings asked for
 from PyQt6.QtWidgets import QDialog
 asked = []

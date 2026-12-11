@@ -64,11 +64,11 @@ class MountPanel(RemoveMixin, QWidget):
         tiles.addWidget(self.t_acc)
         root.addLayout(tiles)
 
-        self.history = RowList(170)
+        self.history = RowList(250)
         b_history = styled(QPushButton(t("clear_history")), "link")
         b_history.clicked.connect(self.clear_history)
         self.s_history = Section("activity", t("activity"), self.history, [b_history, self.errors_button()])
-        self.files = RowList(190)
+        self.files = RowList(230)
         hint = dim(t("cache_hint"))
         hint.setWordWrap(True)
         hint.setContentsMargins(12, 6, 12, 10)

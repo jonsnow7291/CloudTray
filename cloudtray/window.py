@@ -2,8 +2,8 @@
 import os
 import sys
 
-from PyQt6.QtCore import pyqtSignal, QEvent, QProcess, Qt, QTimer
-from PyQt6.QtGui import QAction, QIcon
+from PyQt6.QtCore import pyqtSignal, QEvent, QProcess, Qt, QTimer, QUrl
+from PyQt6.QtGui import QAction, QDesktopServices, QIcon
 from PyQt6.QtWidgets import (
     QApplication,
     QHBoxLayout,
@@ -20,7 +20,7 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
-from . import actions, config, errors, health, ipc, offline, pause, welcome
+from . import actions, config, drivesettings, errors, health, ipc, offline, pause, trayicon, welcome
 from .autosplit import AutoSplit
 from .backupview import BackupView
 from .errorsview import ErrorsDialog
@@ -160,6 +160,8 @@ class Window(QWidget):
     def __init__(self, drives, tray, on_added=None):
         super().__init__()
         self.tray, self.on_added = tray, on_added
+        self.tray_kind = None
+        self.tray_missing = False  # no system tray in this desktop: the window is then the only way in
         self.setWindowTitle("CloudTray")
         self.setWindowIcon(asset_icon("cloudtray.svg"))
         self.setMinimumWidth(480)
@@ -265,9 +267,12 @@ class Window(QWidget):
         return QIcon(drive_pixmap(d, 18, tile=False))
 
     def changeEvent(self, event):
-        if event.type() in (QEvent.Type.PaletteChange, QEvent.Type.ApplicationPaletteChange) and self.tabs:
-            for index, d in getattr(self, "tab_drives", {}).items():
-                self.tabs.setTabIcon(index, self.tab_icon(d))
+        if event.type() in (QEvent.Type.PaletteChange, QEvent.Type.ApplicationPaletteChange):
+            if self.tabs:
+                for index, d in getattr(self, "tab_drives", {}).items():
+                    self.tabs.setTabIcon(index, self.tab_icon(d))
+            self.tray_kind = None  # the badge colors follow the theme
+            self.update_tray()
         super().changeEvent(event)
 
     def page(self):
@@ -314,22 +319,59 @@ class Window(QWidget):
             self.places[ident]()
 
     def update_tray(self):
-        states = [p.state for p in self.panels]
-        if any(p.problem for p in self.panels):
-            self.tray.setIcon(QIcon.fromTheme("dialog-error", asset_icon("cloudtray-symbolic.svg")))
-        elif "active" in states:
-            self.tray.setIcon(QIcon.fromTheme("emblem-synchronizing", asset_icon("cloudtray-symbolic.svg")))
-        elif "error" in states:
-            self.tray.setIcon(QIcon.fromTheme("dialog-warning", asset_icon("cloudtray-symbolic.svg")))
-        elif states and all(s == "paused" for s in states):
-            self.tray.setIcon(QIcon.fromTheme("media-playback-pause", asset_icon("cloudtray-symbolic.svg")))
-        else:
-            self.tray.setIcon(asset_icon("cloudtray-symbolic.svg"))
+        kind = trayicon.state_of(self.panels)
+        if kind != self.tray_kind:  # drawn only when it changes, not at every refresh
+            self.tray_kind = kind
+            self.tray.setIcon(trayicon.icon(kind))
         self.tray.setToolTip("\n".join(f"{p.d.name}: {t('tip_attention') if p.problem else p.summary()}" for p in self.panels) or "CloudTray")
 
     def closeEvent(self, ev):
+        if self.tray_missing:  # hiding it would leave nothing to bring it back with
+            ev.accept()
+            QApplication.quit()
+            return
         ev.ignore()
         self.hide()
+
+
+def build_tray_menu(win, show, quit_app):
+    """What the right click on the tray icon offers: the panel, each cloud with its own few actions, the settings."""
+    menu = QMenu()
+
+    def add(label, fn, into=menu):
+        action = QAction(label, into)
+        action.triggered.connect(lambda _checked=False: fn())
+        into.addAction(action)
+        return action
+
+    add(t("show_panel"), lambda: show())
+    add(t("sync_all"), lambda: [p.sync_now() for p in win.panels])
+    pausing = QAction(t("pause_all"), menu)
+    pausing.setCheckable(True)
+    pausing.setChecked(pause.is_paused())
+
+    def set_paused(on):
+        (pause.pause_all if on else pause.resume_all)()
+        for panel in win.panels:
+            panel.refresh()
+
+    pausing.toggled.connect(set_paused)
+    menu.addAction(pausing)
+    menu.addSeparator()
+    for panel in win.panels:
+        if not drivesettings.editable(panel.d):
+            continue  # an offline copy goes with its cloud
+        sub = menu.addMenu(QIcon(drive_pixmap(panel.d, 16, tile=False)), panel.d.name)
+        add(t("open_folder"), panel.open_folder, sub)
+        if panel.d.web:
+            add(t("on_web"), lambda p=panel: QDesktopServices.openUrl(QUrl(p.d.web)), sub)
+        add(t("show_log"), panel.open_log, sub)
+    if win.panels:
+        menu.addSeparator()
+    add(t("settings") + "…", lambda: (show(), win.open_settings()))
+    menu.addSeparator()
+    add(t("quit"), quit_app)
+    return menu
 
 
 def main():
@@ -377,45 +419,18 @@ def main():
     listener.received.connect(lambda msg: restart() if msg == "reload"
                               else show(msg.split(":", 1)[1] if msg.startswith("show:") else None))
 
-    menu = QMenu()
-    entries = [(t("show_panel"), lambda: show()), (t("sync_all"), lambda: [p.sync_now() for p in win.panels]),
-               (t("add_cloud"), lambda: (show(), win.add_cloud()))]
-    for label, fn in entries:
-        a = QAction(label)
-        a.triggered.connect(fn)
-        menu.addAction(a)
-    pausing = QAction(t("pause_all"))
-    pausing.setCheckable(True)
-    pausing.setChecked(pause.is_paused())
-
-    def set_paused(on):
-        (pause.pause_all if on else pause.resume_all)()
-        for panel in win.panels:
-            panel.refresh()
-
-    pausing.toggled.connect(set_paused)
-    menu.addAction(pausing)
     if pause.is_paused():
         pause.pause_all()  # after a restart the timers come back on their own: keep them paused
-    menu.addSeparator()
-    for p in win.panels:
-        a = QAction(t("open_named", name=p.d.name))
-        a.triggered.connect(p.open_folder)
-        menu.addAction(a)
-    menu.addSeparator()
-    for p in win.panels:
-        a = QAction(t("log_named", name=p.d.name))
-        a.triggered.connect(p.open_log)
-        menu.addAction(a)
-    menu.addSeparator()
-    quit_action = QAction(t("quit"))
-    quit_action.triggered.connect(app.quit)
-    menu.addAction(quit_action)
+    menu = build_tray_menu(win, show, app.quit)
     tray.setContextMenu(menu)
     tray.activated.connect(
         lambda reason: (win.hide() if win.isVisible() else show())
         if reason == QSystemTrayIcon.ActivationReason.Trigger else None)
     tray.show()
+    if not QSystemTrayIcon.isSystemTrayAvailable():
+        win.tray_missing = True  # the window stays open and closing it ends the program, so nobody is left without a way in
+        show()
+        actions.notify("CloudTray", t("tray_missing"), critical=False)
     place = os.environ.pop(REOPEN, None)
     if place:
         show()
