@@ -129,6 +129,10 @@ section{padding:64px 0}
 .shots figure{margin:0;flex:0 0 min(330px,82vw);scroll-snap-align:start}
 .shots img{width:100%;height:auto;border-radius:12px;border:1px solid var(--line);box-shadow:0 18px 36px -24px rgba(27,95,208,.6)}
 .shots figcaption{margin-top:10px;font-size:.92rem;color:var(--soft)}
+.tray{display:flex;flex-wrap:wrap;gap:30px;margin-top:22px;align-items:flex-start}
+.tray figure{margin:0}
+.tray img{max-width:100%;height:auto;border-radius:12px;border:1px solid var(--line)}
+.tray figcaption{margin-top:10px;font-size:.92rem;color:var(--soft)}
 details{border-top:1px solid var(--line);padding:14px 0}
 summary{cursor:pointer;font-weight:700}
 footer{padding:36px 0 56px;color:var(--soft);font-size:.92rem}
@@ -194,7 +198,9 @@ footer{padding:36px 0 56px;color:var(--soft);font-size:.92rem}
       <li><b>Compartir</b><span>Copia el enlace de un archivo de Google Drive o ábrelo en la web.</span></li>
       <li><b>Documentos de Google</b><span>Conviértelos en archivos de Office para editarlos en tu PC.</span></li>
       <li><b>Papelera</b><span>Busca y recupera lo que borraste en Google Drive.</span></li>
-      <li><b>Avisos</b><span>Te dice si hay que iniciar sesión otra vez o si algo dejó de funcionar.</span></li>
+      <li><b>Avisos</b><span>Te dice si hay que iniciar sesión otra vez o si algo dejó de funcionar, y cuenta los errores.</span></li>
+      <li><b>Tu tema</b><span>Colores claros u oscuros y el acento de tu escritorio, también en el logo de cada nube.</span></li>
+      <li><b>Bandeja</b><span>La nube junto al reloj muestra si sincroniza, está en pausa o necesita atención.</span></li>
       <li><b>Al guardar</b><span>Opcional: sincroniza o respalda poco después de guardar.</span></li>
     </ul>
     <p class="small">Compartir, documentos de Google y papelera son solo para Google Drive.</p>
@@ -210,12 +216,22 @@ footer{padding:36px 0 56px;color:var(--soft);font-size:.92rem}
       <figure><img src="img/dolphin-menu.png" width="1000" height="700" loading="lazy" alt="Menú de clic derecho de Dolphin con el submenú CloudTray abierto en Descargas"><figcaption>Descargar, quitar de tu PC, ver en la web y compartir.</figcaption></figure>
     </div>
     <h2 style="margin-top:56px">El panel</h2>
+    <p>Tarjetas que toman los colores de tu tema, claro u oscuro, y el color de acento de tu escritorio.</p>
     <div class="shots">
       <figure><img src="img/bienvenida.png" width="540" height="480" loading="lazy" alt="Pantalla de bienvenida con el botón Agregar mi primera nube"><figcaption>La primera vez te lleva a conectar tu nube.</figcaption></figure>
-      <figure><img src="img/panel.png" width="540" height="830" loading="lazy" alt="Panel de Google Drive con la actividad reciente y los archivos descargados"><figcaption>Qué pasó y qué tienes en tu PC.</figcaption></figure>
-      <figure><img src="img/respaldos.png" width="540" height="520" loading="lazy" alt="Pestaña de respaldos con dos carpetas, una de ellas cifrada"><figcaption>Respaldos diarios, con cifrado si quieres.</figcaption></figure>
+      <figure><img src="img/panel.png" width="570" height="831" loading="lazy" alt="Panel de Google Drive con la caché, la actividad reciente con un icono por tipo de archivo y los archivos descargados"><figcaption>Qué pasó, con el archivo y su tipo, y qué tienes en tu PC.</figcaption></figure>
+      <figure><img src="img/panel-oscuro.png" width="570" height="831" loading="lazy" alt="El mismo panel con un tema oscuro y acento naranja"><figcaption>Con un tema oscuro y otro color de acento.</figcaption></figure>
+      <figure><img src="img/sincronizada.png" width="570" height="908" loading="lazy" alt="Panel de Proton Drive sincronizada con sus carpetas, marcadas las que están en tu PC, y los últimos cambios"><figcaption>Una nube sincronizada: eliges qué carpetas viven en tu PC.</figcaption></figure>
+      <figure><img src="img/respaldos.png" width="570" height="503" loading="lazy" alt="Pestaña de respaldos con una tarjeta por carpeta, una de ellas cifrada"><figcaption>Respaldos diarios, con cifrado si quieres.</figcaption></figure>
+      <figure><img src="img/ajustes.png" width="720" height="430" loading="lazy" alt="Configuración con las categorías a la izquierda: Nubes, General, Dolphin y Acerca de"><figcaption>Configuración: agregar, cambiar y quitar nubes.</figcaption></figure>
     </div>
-    <p class="small">Capturas con carpetas y datos de ejemplo. El explorador es Dolphin, de KDE.</p>
+    <h2 style="margin-top:56px">En la bandeja</h2>
+    <p>La nube junto al reloj muestra cómo van las cosas, y el clic derecho tiene lo básico de cada nube.</p>
+    <div class="tray">
+      <figure><img src="img/bandeja-estados.png" width="302" height="92" loading="lazy" alt="Cuatro iconos de la bandeja: todo bien, sincronizando, en pausa y con un aviso"><figcaption>Todo bien, sincronizando, en pausa y necesita atención.</figcaption></figure>
+      <figure><img src="img/bandeja-menu.png" width="284" height="226" loading="lazy" alt="Menú de la bandeja con el panel, pausar todo, cada nube y Configuración"><figcaption>El menú de clic derecho.</figcaption></figure>
+    </div>
+    <p class="small">Capturas con carpetas y datos de ejemplo, hechas con el estilo Breeze de KDE. El explorador es Dolphin, de KDE.</p>
   </div>
 </section>
 
@@ -245,7 +261,7 @@ footer{padding:36px 0 56px;color:var(--soft);font-size:.92rem}
       </li>
       <li>
         <h3>Agrega tu nube</h3>
-        <p>En el panel, pulsa <b>Agregar nube</b> e inicia sesión en el navegador. Sigue la <a href="nubes.html">guía para conectar cada nube</a>.</p>
+        <p>La primera vez, pulsa <b>Agregar mi primera nube</b>; después, en la tuerca → <b>Configuración → Nubes → Agregar nube…</b>. Inicia sesión en el navegador y sigue la <a href="nubes.html">guía para conectar cada nube</a>.</p>
       </li>
     </ol>
     <p><b>Actualizar:</b> descarga la versión nueva y ejecuta <code>bash install.sh</code> otra vez.<br>
@@ -287,7 +303,7 @@ footer{padding:36px 0 56px;color:var(--soft);font-size:.92rem}
 <footer>
   <div class="wrap">
     <p>¿Te sirve? <a href="https://github.com/jonsnow7291/CloudTray">Deja una estrella en GitHub</a>: ayuda a que otras personas lo encuentren.</p>
-    CloudTray es un proyecto independiente, sin relación con Google, Microsoft, Proton ni rclone.<br>
+    CloudTray es un proyecto independiente, sin relación con Google, Microsoft, Dropbox, Proton ni rclone.<br>
     <a href="privacy.html">Política de privacidad</a> | <a href="https://github.com/jonsnow7291/CloudTray">Código fuente</a> | <a href="https://github.com/jonsnow7291/CloudTray#readme">Documentation in English</a>
   </div>
 </footer>

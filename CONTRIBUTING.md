@@ -29,6 +29,35 @@ mientras pruebas.
 
 The optional Dolphin plugin (C++) is documented in [plugin/README.md](plugin/README.md).
 
+## How the code is organized / Cómo está organizado
+
+| Module / Módulo | What it holds / Qué contiene |
+|---|---|
+| `widgets.py` | Cards, status pill, rows, collapsible sections, themed buttons, icons, hover and animation engine / tarjetas, píldora, filas, secciones, botones, iconos, hover y animaciones |
+| `mountpanel.py`, `syncpanel.py` | The panel of a mounted cloud and of a synced one / el panel de una nube montada y de una sincronizada |
+| `backupview.py`, `backupdialog.py` | The Backups tab and its dialogs / la pestaña de respaldos y sus diálogos |
+| `settings.py`, `drivesettings.py` | Settings (categories on the left) and the settings of one cloud / Configuración y los ajustes de una nube |
+| `window.py`, `trayicon.py` | The main window, the tray icon and its menu / la ventana principal, el icono de la bandeja y su menú |
+| `filetypes.py`, `sysinfo.py`, `theme.py` | Icon for a file type, system info for reports, theme colors / icono por tipo de archivo, datos del sistema, colores del tema |
+| `i18n.py` | Every text, in English and Spanish / todos los textos, en inglés y español |
+
+`ui.py` only re-exports the old names. / `ui.py` solo reexporta los nombres antiguos.
+
+Interface rules / Reglas de la interfaz:
+
+- **No emoji.** Use a line icon from `cloudtray/assets/icons` (`icon_pixmap`, `icon_label`); a test fails otherwise. /
+  **Sin emojis.** Usa un icono de línea de `assets/icons`; una prueba falla si no.
+- **Colors from the user's palette** (`palette(base)`, `palette(highlight)`…) or from `theme.py`, never fixed colors, so
+  light and dark themes and the accent color work. / **Colores de la paleta del usuario**, nunca fijos.
+- Buttons go through `styled(button, kind)` so they answer to hover, press, keyboard focus and being disabled. /
+  Los botones pasan por `styled(...)`.
+- Do not write the same key twice in `i18n.py` (the last one silently wins); a test checks it. / No repitas una clave en
+  `i18n.py`; una prueba lo comprueba.
+- Tests that need widgets run in their own process with `QT_QPA_PLATFORM=offscreen`; see `tests/test_panels.py`. /
+  Las pruebas con widgets corren en su propio proceso.
+- After changing how things look, run `python tools/screenshots.py` to refresh `docs/img`. / Tras cambiar el aspecto,
+  ejecuta `python tools/screenshots.py`.
+
 ## Pull requests
 
 1. Create a branch / Crea una rama: `git switch -c my-change`

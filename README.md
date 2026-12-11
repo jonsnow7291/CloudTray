@@ -13,30 +13,42 @@ Written for Google Drive and Proton Drive, but any rclone remote that supports m
 ![Status badges in Dolphin](docs/img/dolphin-iconos.png)
 
 <p>
-  <img src="docs/img/dolphin-menu.png" alt="Context menu" width="58%">
-  <img src="docs/img/panel.png" alt="Panel" width="31%">
+  <img src="docs/img/panel.png" alt="The panel of a cloud, in a light theme" width="48%">
+  <img src="docs/img/panel-oscuro.png" alt="The same panel in a dark theme with an orange accent color" width="48%">
+</p>
+<p>
+  <img src="docs/img/dolphin-menu.png" alt="Context menu" width="52%">
+  <img src="docs/img/respaldos.png" alt="The Backups tab" width="44%">
 </p>
 
 ## Features
 
-- Tray icon with status (synced / syncing / paused / error) and a panel per drive.
+- **Tray icon** that wears a badge on the cloud when something is syncing, paused or needs attention, and a right-click
+  menu: the panel, sync or pause everything, each cloud (open its folder, open it on the web, its log) and Settings.
+- **One card per thing**, in the colors of your desktop theme (light or dark) and its accent color, with soft hover and
+  keyboard-focus states and gentle animations (`CLOUDTRAY_NO_ANIMATION=1` turns the motion off).
 - Mount drives: how much of the cache is used, which files are already downloaded (and which only partially), free
   the cache with one click.
-- Sync drives: last and next run, local size, account usage, recent changes (↑ uploaded, ↓ downloaded, 🗑 deleted),
-  pause / resume, change the interval, sync now.
+- **Activity** names the file that changed, with an icon for its type (image, video, audio, document, sheet, slides,
+  code, archive; anything else gets a general file icon).
+- Sync drives: last and next run, local size, account usage, recent changes (new, changed, deleted), pause / resume,
+  change the interval, sync now.
 - Per-folder **keep on this computer / cloud-only** toggle. Before a folder is removed locally, CloudTray uploads
   pending changes and verifies that everything is in the cloud.
 - Mount drives show **download progress**: a Transfers section in the panel (file, progress bar, speed, time left) and,
   for transfers that last more than a couple of seconds, a desktop notification with a progress bar. The data comes from
   rclone's remote-control API, which each mount exposes on a unix socket inside your runtime directory.
+- **Errors…** sits in the header of the activity list with a red number of how many errors there have been, so you
+  know without opening it.
 - Safety: sync runs abort if more than a configurable percentage of files would be deleted at once.
 - Warns when you need to **sign in again** (with a reconnect button) or when a drive has not worked for a while, and
   repeats the warning every 4 hours while it lasts.
 - Desktop notifications for failures, conflicts and aborted mass deletes.
 - Syncs **queue up**: one runs at a time, however many folders you have.
+- A **Backups** tab with one card per backup: its state, its own actions and its own "back up after saving" switch.
 - On Google Drive, a **Trash** view to search and restore deleted files.
 - Everything runs as `systemd --user` units; closing the tray icon does not stop syncing.
-- English and Spanish (follows your locale).
+- English and Spanish (follows your locale; the installer too).
 
 ## Requirements
 
@@ -130,7 +142,7 @@ show whether each file of a mount is downloaded, partial or cloud-only; see [plu
 
 ## Removing a cloud
 
-From the panel: open the cloud's tab and use **Remove this cloud…**. Or from a terminal:
+From **Settings → Clouds → Remove…** (the gear button). Or from a terminal:
 
 ```
 cloudtray remove proton                    # stop managing it, keep the local copy
@@ -174,22 +186,43 @@ Backups have the same checkbox in the **Backups** tab: a minute after saving, at
 A checkbox on every sync, off by default: a few seconds after something changes in the local folder a run starts. Needs
 the tray running; changes made in the cloud still arrive with the timer.
 
-The gear button opens **Settings**: language (Dolphin menu included), what each icon means and the split view.
-
 ## Settings, pause and speed
 
-**Settings…** on each cloud changes its name and, for on-demand ones, cache size and folder. The tray menu has **Pause
-all syncs and backups**, and **Settings** has a speed limit.
+The gear button opens **Settings**, with its categories on the left:
 
-**Errors…** on each cloud shows what failed in plain words plus the technical message, with a button to copy it without
-personal data.
+- **Clouds**: **Settings…** changes a cloud's name and, for on-demand ones, its cache size and folder; **Remove…** takes it
+  out; **Add cloud…** opens the wizard.
+- **General**: language (the Dolphin menu follows it) and a speed limit.
+- **Dolphin**: the split view, and what each icon means.
+- **About**: version, links, the versions of your system to copy into a bug report (no personal data), credits and license.
+
+The tray menu has **Pause all syncs and backups**.
+
+**Errors…**, in the header of each cloud's activity (or recent changes), shows what failed in plain words plus the
+technical message, with a button to copy it without personal data. The red number next to it is how many there have
+been.
+
+## The tray icon
+
+The cloud next to your clock shows how things are: nothing extra when all is well, arrows while something syncs, bars
+when everything is paused and a mark when something needs your attention. Right click it for the menu.
+
+<p>
+  <img src="docs/img/bandeja-estados.png" alt="The four states of the tray icon" width="26%">
+  <img src="docs/img/bandeja-menu.png" alt="The tray menu" width="24%">
+</p>
+
+If your desktop has no system tray (GNOME without the AppIndicator extension, for example), CloudTray keeps its window
+open, tells you why, and closing the window ends the program. On Plasma, if you ever lose the icon: right click the
+tray → *Configure System Tray…* → *Entries* → CloudTray → *Always shown*.
 
 ## Limitations
 
 - `rclone bisync` is still marked beta upstream. Keep backups of anything you cannot lose.
 - The Proton Drive backend in rclone is not an official Proton API and can break when Proton changes its service.
 - Google Drive: Google Docs/Sheets/Slides are exported as `.docx`/`.xlsx`/`.pptx` in mount mode and skipped in sync
-  mode. Shortcuts are skipped.
+  mode. Shortcuts to folders are followed in mount mode; Drive does not announce changes made inside them, so CloudTray
+  refreshes their listing every 5 minutes. To hide them, add `rclone_flags = ["--drive-skip-shortcuts"]` to the drive.
 - A mount needs internet for files that are not cached.
 - Mount drives show cache usage by reading rclone's cache directory (`~/.cache/rclone/vfs`).
 
@@ -201,6 +234,8 @@ python -m cloudtray            # run from the source tree
 ```
 
 Set `CLOUDTRAY_CONFIG_DIR`, `CLOUDTRAY_STATE_DIR` and `CLOUDTRAY_CACHE_DIR` to try it without touching your real setup.
+`python tools/screenshots.py` redraws the screenshots of this page with sample data. How the code is organized:
+[CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Contributing
 
@@ -208,7 +243,7 @@ Fork the repository and open a pull request. Setup and rules: [CONTRIBUTING.md](
 
 ## Disclaimer
 
-CloudTray is an independent project. It is not affiliated with or endorsed by Google, Proton or the rclone project.
+CloudTray is an independent project. It is not affiliated with or endorsed by Google, Microsoft, Dropbox, Proton or the rclone project.
 Product names are trademarks of their respective owners and are used only to describe compatibility. The one-color
 icons of Google Drive, OneDrive, Dropbox and Proton Drive come from [Simple Icons](https://simpleicons.org) (CC0) and only
 say which service a cloud is; CloudTray paints them in the colors of your theme.

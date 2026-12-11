@@ -14,29 +14,44 @@ Pensado para Google Drive y Proton Drive, pero debería servir cualquier remoto 
 ![Iconos de estado en Dolphin](docs/img/dolphin-iconos.png)
 
 <p>
-  <img src="docs/img/dolphin-menu.png" alt="Menú de clic derecho" width="58%">
-  <img src="docs/img/panel.png" alt="Panel" width="31%">
+  <img src="docs/img/panel.png" alt="El panel de una nube, con un tema claro" width="48%">
+  <img src="docs/img/panel-oscuro.png" alt="El mismo panel con un tema oscuro y un color de acento naranja" width="48%">
+</p>
+<p>
+  <img src="docs/img/dolphin-menu.png" alt="Menú de clic derecho" width="52%">
+  <img src="docs/img/respaldos.png" alt="La pestaña de respaldos" width="44%">
 </p>
 
 ## Características
 
-- Icono de bandeja con el estado (al día / sincronizando / pausado / error) y un panel por nube.
+- **Icono de bandeja** que lleva una insignia sobre la nube cuando algo se sincroniza, está en pausa o necesita atención,
+  y un menú de clic derecho: el panel, sincronizar o pausar todo, cada nube (abrir su carpeta, abrirla en la web, su
+  registro) y Configuración.
+- **Una tarjeta por cosa**, con los colores de tu tema de escritorio (claro u oscuro) y su color de acento, con estados
+  suaves al pasar el ratón o al navegar con el teclado y animaciones discretas (`CLOUDTRAY_NO_ANIMATION=1` quita el
+  movimiento).
 - Montajes: cuánto se usa de la caché, qué archivos ya están descargados (y cuáles solo en parte) y liberar la caché con un clic.
-- Sincronizaciones: última y próxima pasada, tamaño local, uso de la cuenta, cambios recientes (↑ subido, ↓ bajado,
-  🗑 borrado), pausar y reanudar, cambiar el intervalo y sincronizar ahora.
+- La **actividad** nombra el archivo que cambió, con un icono según su tipo (imagen, vídeo, audio, documento, hoja de
+  cálculo, presentación, código, archivo comprimido; lo demás lleva un icono general de archivo).
+- Sincronizaciones: última y próxima pasada, tamaño local, uso de la cuenta, cambios recientes (nuevo, modificado,
+  borrado), pausar y reanudar, cambiar el intervalo y sincronizar ahora.
 - Interruptor por carpeta **en este equipo / solo en la nube**. Antes de quitar una carpeta del disco, sube los cambios
   pendientes y verifica que todo está en la nube.
 - Los montajes muestran el **progreso de las descargas**: una sección Transferencias en el panel (archivo, barra, velocidad y
   tiempo restante) y, para las que duran más de un par de segundos, una notificación con barra de progreso. Los datos
   salen de la API de control remoto de rclone, que cada montaje expone en un socket unix dentro de tu carpeta de ejecución.
+- **Errores…** está en la cabecera de la lista de actividad con un número rojo de cuántos ha habido, para enterarte sin
+  abrirlo.
 - Seguridad: la sincronización se detiene si se fueran a borrar de golpe más de un porcentaje configurable de archivos.
 - Avisa si hay que **volver a iniciar sesión** (con un botón para reconectar) o si una nube lleva tiempo sin funcionar,
   y lo repite cada 4 horas mientras siga así.
 - Notificaciones de escritorio para fallos, conflictos y borrados masivos detenidos.
 - Las sincronizaciones hacen **cola**: corre una a la vez, aunque tengas muchas carpetas.
+- Una pestaña de **Respaldos** con una tarjeta por respaldo: su estado, sus propias acciones y su propio interruptor de
+  «respaldar al guardar».
 - En Google Drive, vista **Papelera** para buscar y restaurar archivos borrados.
 - Todo corre como unidades `systemd --user`: cerrar el icono no detiene la sincronización.
-- Inglés y español (según tu idioma del sistema).
+- Inglés y español (según tu idioma del sistema; también el instalador).
 
 ## Requisitos
 
@@ -168,20 +183,39 @@ cada 5 minutos.
 Casilla en cada sincronización, apagada por defecto: unos segundos después de cambiar algo en la carpeta local se lanza
 una pasada. Requiere la bandeja abierta; los cambios hechos en la nube siguen llegando con el temporizador.
 
-El botón de la tuerca abre **Configuración**: idioma (también del menú de Dolphin), qué significa cada icono y la vista
-dividida.
-
 ## Ajustes, pausa y velocidad
 
-**Ajustes…** en cada nube cambia su nombre y, en las de bajo demanda, la caché y la carpeta. El menú del icono tiene
-**Pausar sincronizaciones y respaldos**, y en **Configuración** hay un límite de velocidad.
+El botón de la tuerca abre **Configuración**, con sus categorías a la izquierda:
 
-**Errores…** en cada nube muestra qué falló en palabras claras y el mensaje técnico, con un botón para copiarlo sin
-datos personales.
+- **Nubes**: **Ajustes…** cambia el nombre de una nube y, en las de bajo demanda, el tamaño de la caché y la carpeta;
+  **Quitar…** la quita; **Agregar nube…** abre el asistente.
+- **General**: idioma (el menú de Dolphin lo sigue) y límite de velocidad.
+- **Dolphin**: la vista dividida y qué significa cada icono.
+- **Acerca de**: versión, enlaces, las versiones de tu sistema para copiar en un informe de error (sin datos personales),
+  créditos y licencia.
+
+El menú del icono tiene **Pausar sincronizaciones y respaldos**.
+
+**Errores…**, en la cabecera de la actividad (o de los cambios recientes) de cada nube, muestra qué falló en palabras claras
+y el mensaje técnico, con un botón para copiarlo sin datos personales. El número rojo a su lado es cuántos ha habido.
+
+## El icono de la bandeja
+
+La nube junto al reloj indica cómo van las cosas: nada extra cuando todo está bien, flechas mientras algo se sincroniza,
+barras cuando todo está en pausa y una marca cuando algo necesita tu atención. Haz clic derecho para ver el menú.
+
+<p>
+  <img src="docs/img/bandeja-estados.png" alt="Los cuatro estados del icono de la bandeja" width="26%">
+  <img src="docs/img/bandeja-menu.png" alt="El menú de la bandeja" width="24%">
+</p>
+
+Si tu escritorio no tiene bandeja del sistema (GNOME sin la extensión AppIndicator, por ejemplo), CloudTray deja su
+ventana abierta, te explica por qué, y al cerrarla el programa termina. En Plasma, si alguna vez pierdes el icono: clic
+derecho en la bandeja → *Configurar la bandeja del sistema…* → *Entradas* → CloudTray → *Siempre visible*.
 
 ## Quitar una nube
 
-Desde el panel: abre la pestaña de la nube y usa **Quitar esta nube…**. O desde una terminal:
+Desde **Configuración → Nubes → Quitar…** (el botón de la tuerca). O desde una terminal:
 
 ```
 cloudtray remove proton                    # deja de gestionarla y conserva la copia local
@@ -198,7 +232,8 @@ carpetas locales e inicio de sesión. **Los archivos de la nube nunca se borran.
 - `rclone bisync` sigue marcado como beta por rclone. Haz copias de lo que no puedas perder.
 - El backend de Proton Drive en rclone no es una API oficial de Proton y puede romperse si Proton cambia su servicio.
 - Google Drive: los Docs/Sheets/Slides se exportan como `.docx`/`.xlsx`/`.pptx` en montaje y se omiten en sincronización.
-  Los accesos directos se omiten.
+  Los accesos directos a carpetas se siguen en los montajes; Drive no avisa de los cambios dentro de ellos, así que
+  CloudTray refresca su listado cada 5 minutos. Para ocultarlos, añade `rclone_flags = ["--drive-skip-shortcuts"]` a la nube.
 - Un montaje necesita internet para los archivos que no están en caché.
 - En los montajes, el uso de la caché se calcula leyendo el directorio de caché de rclone (`~/.cache/rclone/vfs`).
 
@@ -210,6 +245,8 @@ python -m cloudtray            # ejecutar desde el código fuente
 ```
 
 Define `CLOUDTRAY_CONFIG_DIR`, `CLOUDTRAY_STATE_DIR` y `CLOUDTRAY_CACHE_DIR` para probarlo sin tocar tu configuración real.
+`python tools/screenshots.py` vuelve a dibujar las capturas de esta página con datos de ejemplo. Cómo está organizado el
+código: [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Contribuir
 
@@ -217,7 +254,7 @@ Haz un fork del repositorio y abre un pull request. Preparación y reglas: [CONT
 
 ## Aviso
 
-CloudTray es un proyecto independiente. No está afiliado ni respaldado por Google, Proton ni el proyecto rclone. Los
+CloudTray es un proyecto independiente. No está afiliado ni respaldado por Google, Microsoft, Dropbox, Proton ni el proyecto rclone. Los
 nombres de producto son marcas de sus respectivos dueños y se usan solo para describir la compatibilidad. Los iconos
 de un solo color de Google Drive, OneDrive, Dropbox y Proton Drive vienen de [Simple Icons](https://simpleicons.org) (CC0)
 y solo indican de qué servicio es cada nube; CloudTray los pinta con los colores de tu tema.
