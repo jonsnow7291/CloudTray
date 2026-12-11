@@ -22,4 +22,4 @@ Primera versión. / First release.
 
 ### Límites conocidos / Known limitations
 - La sincronización de rclone (bisync) es beta. Proton Drive usa una conexión no oficial.
-- El menú y los iconos son solo para Dolphin. `install.sh` solo muestra mensajes en español.
+- El menú y los iconos son solo para Dolphin.

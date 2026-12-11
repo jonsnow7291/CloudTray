@@ -56,7 +56,7 @@ bash install.sh
 
 Instala las dependencias que falten (pregunta antes), la aplicación, el arranque automático y, en KDE, el menú y los
 iconos de Dolphin. Para actualizar, ejecútalo otra vez; para quitar todo, `bash install.sh --uninstall` (tus carpetas y
-la nube no se tocan). En `packaging/PKGBUILD` hay una receta de paquete para Arch.
+la nube no se tocan). Los mensajes siguen tu idioma (español o inglés). En `packaging/PKGBUILD` hay una receta de paquete para Arch.
 
 ## Configuración inicial
 

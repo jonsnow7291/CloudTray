@@ -56,7 +56,7 @@ bash install.sh
 
 It installs missing dependencies (asking first), the application, autostart and, on KDE, the Dolphin menu and badges.
 Run it again to update; `bash install.sh --uninstall` removes it (your folders and the cloud are not touched). Messages
-are in Spanish. An Arch package recipe is in `packaging/PKGBUILD`.
+follow your language (English or Spanish). An Arch package recipe is in `packaging/PKGBUILD`.
 
 ## Setup
 
